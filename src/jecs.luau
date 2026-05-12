@@ -90,6 +90,7 @@ export type Cached_Query<T...> = typeof(setmetatable(
 		archetypes: (Cached_Query<T...>, override: boolean?) -> { Archetype },
 		has: (Cached_Query<T...>, Entity) -> boolean,
 		fini: (Cached_Query<T...>) -> (),
+		sort: (Cached_Query<T...>, (Archetype, Archetype) -> boolean) -> Cached_Query<T...>,
 
 		ids: { Id<any> },
 		filter_with: { Id<any> }?,
@@ -110,6 +111,7 @@ export type Query<T...> = typeof(setmetatable(
 		archetypes: (Query<T...>) -> { Archetype },
 		cached: (Query<T...>) -> Cached_Query<T...>,
 		has: (Query<T...>, Entity) -> boolean,
+		sort: (Query<T...>, (Archetype, Archetype) -> boolean) -> Query<T...>,
 		ids: { Id<any> },
 		filter_with: { Id<any> }?,
 		filter_without: { Id<any> }?,
@@ -194,7 +196,7 @@ type world = {
 	entity: (self: world, id: i53?) -> i53,
 	component: (self: world) -> i53,
 	target: (self: world, id: i53, relation: i53, index: number?) -> i53?,
-	targets: (self: world, id: i53, relation: i53) -> () -> i53?,
+	targets: (self: world, id: i53, relation: i53) -> () -> i53, 
 	delete: (self: world, id: i53) -> (),
 	add: (self: world, id: i53, component: i53) -> (),
 	set: (self: world, id: i53, component: i53, data: any) -> (),
@@ -254,14 +256,6 @@ export type World = {
 		index: number?
 	) -> Entity<unknown>?,
 
-	-- Gets an iterator for all targets of a relationship.
-	-- Returns an empty iterator if no matches are found.
-	targets: <T>(
-		self: World,
-		id: Entity<T> | number,
-		relation: ecs_entity_t<Component>
-	) -> () -> Id,
-
 	--- Deletes an entity and all it's related components and relationships.
 	delete: <T>(self: World, id: Entity<T>) -> (),
 
@@ -292,6 +286,13 @@ export type World = {
 		& (<T, a, b>(World, Entity<T>, Component<a>, Component<a>) -> boolean)
 		& (<T, a, b, c>(World, Entity<T>, Component<a>, Component<b>, Component<c>) -> boolean)
 		& <T, a, b, c, d>(World, Entity<T>, Component<a>, Component<b>, Component<c>, Component<d>) -> boolean,
+		
+	--- Returns an iterator for all targets of a relationship.
+	targets: <T>(
+		self: World,
+		id: Entity<T> | number,
+		relation: ecs_entity_t<Component>
+	) -> () -> Id,
 
 	--- Get parent (target of ChildOf relationship) for entity. If there is no ChildOf relationship pair, it will return nil.
 	parent: <T>(self: World, entity: Entity<T>) -> Entity?,
@@ -1269,7 +1270,8 @@ local function archetype_destroy(world: world, archetype: archetype)
 	end
 end
 
-local function NOOP() end
+local function NOOP()
+end
 
 local function query_archetypes(query: query, override: boolean?)
 	local compatible_archetypes = query.compatible_archetypes
@@ -1860,6 +1862,12 @@ local function query_iter(query): () -> (number, ...any)
 		query_next = query_iter_init(query)
 	end
 	return query_next
+end
+
+local function query_sort(query: query, cmp: (archetype, archetype) -> boolean) 
+	local compatible_archetypes = query_archetypes(query)
+	table.sort(compatible_archetypes, cmp)
+	return query
 end
 
 local function query_cached(query: QueryInner)
@@ -2485,6 +2493,7 @@ local function query_cached(query: QueryInner)
 	cached_query.iter = cached_query_iter
 	cached_query.has = cached_query_has
 	cached_query.fini = cached_query_fini
+	cached_query.sort = query_sort
 	setmetatable(cached_query, cached_query)
 	return cached_query
 end
@@ -2526,6 +2535,7 @@ Query.iter = query_iter_init
 Query.without = query_without
 Query.with = query_with
 Query.archetypes = query_archetypes
+Query.sort = query_sort
 Query.cached = query_cached
 Query.has = query_has
 
@@ -3310,10 +3320,10 @@ local function world_new(DEBUG: boolean?)
 		return entity_index_get_alive(world.entity_index,
 		    ECS_PAIR_SECOND(nth))
 	end
-
-	local NOOP = NOOP :: () -> i53
-
+	
 	local function world_targets(world: world, entity: i53, relation: i53): () -> i53?
+		local NOOP = NOOP :: () -> i53
+
 		local record = entity_index_try_get_unsafe(entity)
 		if not record then
 			return NOOP
@@ -3530,10 +3540,6 @@ local function world_new(DEBUG: boolean?)
 							local e = entities[i]
 							on_remove(e, entity)
 							local r = eindex_sparse_array[ECS_ID(e :: number)]
-							local from = r.archetype
-							if from ~= idr_archetype then
-								to = archetype_traverse_remove(world, entity, from)
-							end
 							inner_entity_move(e, r, to)
 						end
 						archetype_destroy(world, idr_archetype)
@@ -4035,6 +4041,10 @@ local function new_w_id(world: world, id: i53)
 	return e
 end
 
+local function sort_by_type_count_desc(a: Archetype, b: Archetype) 
+	return #a.types > #b.types
+end
+
 return {
 	new = new,
 	new_w_id = new_w_id,
@@ -4125,7 +4135,7 @@ return {
 	entity_index_new_id = ENTITY_INDEX_NEW_ID :: (EntityIndex) -> Entity,
 	entity_index_ensure = entity_index_ensure,
 
-	Query = Query,
+	Query = QueryF,
 
 	query_iter = query_iter,
 	query_iter_init = query_iter_init,
@@ -4133,6 +4143,8 @@ return {
 	query_without = query_without,
 	query_archetypes = query_archetypes,
 	query_match = query_match,
+	query_sort = query_sort,
+	sort_by_type_count_desc = sort_by_type_count_desc,
 
 	find_observers = find_observers :: (World, Component, Component) -> { Observer },
 
