@@ -3321,7 +3321,7 @@ local function world_new(DEBUG: boolean?)
 		    ECS_PAIR_SECOND(nth))
 	end
 	
-	local function world_targets(world: world, entity: i53, relation: i53): () -> i53?
+	local function world_targets(world: world, entity: i53, relation: i53): () -> i53
 		local NOOP = NOOP :: () -> i53
 
 		local record = entity_index_try_get_unsafe(entity)
@@ -3403,12 +3403,20 @@ local function world_new(DEBUG: boolean?)
 				return entity
 			else
 				local max_id = entity_index.max_id
+				local range_end = entity_index.range_end
 
-				if index > max_id then
-					for i = max_id + 1, index - 1 do
-						sparse_array[i] = { dense = 0, row = 0, archetype = ROOT_ARCHETYPE }
+				-- Explicit IDs outside [range_begin, range_end) are an escape
+				-- hatch: they must not advance max_id (the auto-allocator's
+				-- high-water mark) or backfill the in-range sparse slots,
+				-- otherwise a subsequent world:entity() would either trip the
+				-- range assertion or hand out a poisoned ID.
+				if range_end == nil or index < range_end then
+					if index > max_id then
+						for i = max_id + 1, index - 1 do
+							sparse_array[i] = { dense = 0, row = 0, archetype = ROOT_ARCHETYPE }
+						end
+						entity_index.max_id = index
 					end
-					entity_index.max_id = index
 				end
 
 				alive_count += 1
@@ -4135,7 +4143,7 @@ return {
 	entity_index_new_id = ENTITY_INDEX_NEW_ID :: (EntityIndex) -> Entity,
 	entity_index_ensure = entity_index_ensure,
 
-	Query = QueryF,
+	Query = Query,
 
 	query_iter = query_iter,
 	query_iter_init = query_iter_init,

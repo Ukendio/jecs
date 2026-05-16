@@ -25,6 +25,23 @@ local entity_visualiser = require("@modules/entity_visualiser")
 local dwi = entity_visualiser.stringify
 
 -- FOCUS()
+TEST("range: explicit out-of-range entity does not poison auto-allocator", function()
+	local world = jecs.world()
+	world:range(0, 2000)
+	-- Explicit IDs are an escape hatch: 5000 is outside [0, 2000) but allowed.
+	local explicit = world:entity(5000)
+	CHECK(explicit == 5000)
+	CHECK(world:contains(5000))
+	-- The auto-allocator must keep handing out IDs from inside the range,
+	-- not 5001 (which would trip the "Entity is outside range" assertion).
+	local auto = world:entity()
+	CHECK(auto < 2000)
+	CHECK(world:contains(auto))
+	-- And the next auto-mint should also be in range and distinct.
+	local auto2 = world:entity()
+	CHECK(auto2 < 2000)
+	CHECK(auto2 ~= auto)
+end)
 TEST("Stale to_remove", function()
 	local world = jecs.world()
 
