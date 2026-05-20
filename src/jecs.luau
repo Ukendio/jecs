@@ -173,6 +173,7 @@ type record = {
 }
 type entityindex = {
 	dense_array: Map<number, i53>,
+	dense_count: number,
 	sparse_array: Map<i24, record>,
 	alive_count: number,
 	max_id: number,
@@ -359,6 +360,7 @@ export type Archetypes = { [i24]: Archetype }
 
 export type EntityIndex = {
 	dense_array: Map<number, Entity>,
+	dense_count: number,
 	sparse_array: Map<i24, Record>,
 	alive_count: number,
 	max_id: number,
@@ -2733,6 +2735,7 @@ local function world_new(DEBUG: boolean?)
 
 	local entity_index: entityindex = {
 		dense_array = eindex_dense_array,
+		dense_count = 0,
 		sparse_array = eindex_sparse_array,
 		alive_count = 0,
 		max_id = 0,
@@ -3355,9 +3358,9 @@ local function world_new(DEBUG: boolean?)
 		local sparse_array = entity_index.sparse_array
 		local dense_array = entity_index.dense_array
 
-		return function(): i53?
+		return function(): i53
 			if nth == end_count then
-				return nil
+				return nil::any
 			end
 			local target = dense_array[sparse_array[ECS_PAIR_SECOND(archetype_types[nth])].dense]
 			nth += 1
@@ -3372,7 +3375,7 @@ local function world_new(DEBUG: boolean?)
 	local function world_entity(world: world, entity: i53?): i53
 		local sparse_array = eindex_sparse_array
 		local dense_array = eindex_dense_array
-		
+
 		if entity then
 			local index = ECS_ID(entity)
 			local alive_count = entity_index.alive_count
@@ -3405,16 +3408,26 @@ local function world_new(DEBUG: boolean?)
 				local max_id = entity_index.max_id
 				local range_end = entity_index.range_end
 
-				-- Explicit IDs outside [range_begin, range_end) are an escape
-				-- hatch: they must not advance max_id (the auto-allocator's
-				-- high-water mark) or backfill the in-range sparse slots,
-				-- otherwise a subsequent world:entity() would either trip the
-				-- range assertion or hand out a poisoned ID.
-				if range_end == nil or index < range_end then
-					if index > max_id then
-						for i = max_id + 1, index - 1 do
-							sparse_array[i] = { dense = 0, row = 0, archetype = ROOT_ARCHETYPE }
-						end
+				-- the range bounds only the auto-allocator. Explicit IDs are
+				-- always permitted, in or out of range.
+				--
+				-- Two invariants are at stake when index > max_id:
+				--   1. sparse_array must stay densely populated. Skipping the
+				--      backfill leaves holes that pessimize the Luau table
+				--      into the hash portion for every subsequent integer
+				--      key, which is expensive.
+				--   2. max_id is the auto-allocator's high-water mark, so it
+				--      must not be advanced beyond range_end — otherwise the
+				--      next world:entity() (no-arg) would compute
+				--      max_id + 1 > range_end and trip the range assertion.
+				--
+				-- So we always backfill the sparse slots, but only advance
+				-- max_id when the explicit index falls inside the range.
+				if index > max_id then
+					for i = max_id + 1, index - 1 do
+						sparse_array[i] = { dense = 0, row = 0, archetype = ROOT_ARCHETYPE }
+					end
+					if range_end == nil or index < range_end then
 						entity_index.max_id = index
 					end
 				end
@@ -3431,17 +3444,30 @@ local function world_new(DEBUG: boolean?)
 		end
 
 		local alive_count = entity_index.alive_count
-		local max_id = entity_index.max_id
 		local next_count = alive_count + 1
-		if alive_count < max_id then
-			entity = dense_array[next_count]
-			if entity then 
+		local range_end = entity_index.range_end
+		-- Recycle dense_array[next_count] only when its id falls inside the
+		-- auto-gen pool [range_begin, range_end). The old proxy
+		-- `alive_count < max_id` silently misclassifies two cases:
+		--   * after a delete that followed an out-of-range explicit
+		--     world:entity(id), dense_array[next_count] holds a real dead
+		--     entity but the proxy says "nothing to recycle", so the mint
+		--     below overwrites the dead slot and aliases the record.
+		--   * after a delete of an entity claimed via a pre-populated slot
+		--     (id < range_begin), the proxy can recycle it even though the
+		--     id is outside the pool the auto-allocator owns.
+		-- An id-based check fixes both: in-range deletes recycle, escape-
+		-- hatch claims stay dead.
+		local recycled = dense_array[next_count]
+		if recycled then
+			local recycled_index = ECS_ENTITY_T_LO(recycled)
+			local range_begin = entity_index.range_begin or 0
+			if range_end == nil or (recycled_index >= range_begin and recycled_index < range_end) then
 				entity_index.alive_count = next_count
-				return entity
+				return recycled
 			end
 		end
-		local id = max_id + 1
-		local range_end = entity_index.range_end
+		local id = entity_index.max_id + 1
 		ecs_assert(range_end == nil or id < range_end, ECS_INTERNAL_ERROR_INCOMPATIBLE_ENTITY)
 		entity_index.max_id = id
 		entity_index.alive_count = next_count
@@ -4165,4 +4191,4 @@ return {
 	ECS_META_RESET = ECS_META_RESET,
 	ECS_COMBINE = ECS_COMBINE :: (number, number) -> Entity,
 	ECS_ENTITY_MASK = ECS_ENTITY_MASK,
-}
+} 

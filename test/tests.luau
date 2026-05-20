@@ -24,7 +24,6 @@ type Id<T=unknown> = jecs.Id<T>
 local entity_visualiser = require("@modules/entity_visualiser")
 local dwi = entity_visualiser.stringify
 
--- FOCUS()
 TEST("range: explicit out-of-range entity does not poison auto-allocator", function()
 	local world = jecs.world()
 	world:range(0, 2000)
@@ -37,10 +36,21 @@ TEST("range: explicit out-of-range entity does not poison auto-allocator", funct
 	local auto = world:entity()
 	CHECK(auto < 2000)
 	CHECK(world:contains(auto))
-	-- And the next auto-mint should also be in range and distinct.
 	local auto2 = world:entity()
 	CHECK(auto2 < 2000)
 	CHECK(auto2 ~= auto)
+	-- After an OOB explicit + auto-gen + delete, the next auto-gen must
+	-- recycle the deleted in-range id rather than silently overwriting it
+	-- (which used to leave the dead entity's record aliased to a new id).
+	world:delete(auto)
+	CHECK(not world:contains(auto))
+	local recycled = world:entity()
+	CHECK(ECS_ID(recycled) == ECS_ID(auto))
+	CHECK(ECS_GENERATION(recycled) == ECS_GENERATION(auto) + 1)
+	CHECK(world:contains(recycled))
+	-- The OOB explicit must remain alive and untouched through all of this.
+	CHECK(world:contains(explicit))
+	CHECK(world:contains(auto2))
 end)
 TEST("Stale to_remove", function()
 	local world = jecs.world()
