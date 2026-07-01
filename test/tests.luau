@@ -316,18 +316,12 @@ TEST("Ensure archetype edges get cleaned", function()
 	world:delete(B)
 
 	CHECK(edges[arch_a.id][B] == nil)
-	CHECK(edges[arch_ab.id][A] == nil)
-	for _ in edges[arch_ab.id] do
-		CHECK(false)
-	end
+	CHECK(edges[arch_ab.id] == nil)
 
 	world:delete(A)
 
-	CHECK(edges[arch_a.id][B] == nil)
-	CHECK(edges[arch_a.id][A] == nil)
-	for _ in edges[arch_a.id] do
-		CHECK(false)
-	end
+	CHECK(edges[world.ROOT_ARCHETYPE.id][A] == nil)
+	CHECK(edges[arch_a.id] == nil)
 end)
 
 TEST("repeated entity cached query", function()

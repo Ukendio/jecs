@@ -108,7 +108,6 @@ local function lifetime_tracker_add(world: jecs.World, opt): PatchedWorld
 		print("-------------------------------------------------------------------")
 		print(header)
 
-		-- Store the snapshot data for this timeline
 		for i = ENTITY_RANGE, max_id do
 			if dense_array[i] then
 				local entity = dense_array[i]
@@ -123,23 +122,19 @@ local function lifetime_tracker_add(world: jecs.World, opt): PatchedWorld
 
 		table.insert(timelines, data)
 
-		-- Create a table to hold entity data for sorting
 		local entities = {}
 		for i = ENTITY_RANGE, max_id do
 			if dense_array[i] then
 				local entity = dense_array[i]
 				local id = ECS_ID(entity)
-				-- Push entity and id into the new `entities` table
 				table.insert(entities, { entity = entity, id = id })
 			end
 		end
 
-		-- Sort the entities by ECS_ID
 		table.sort(entities, function(a, b)
 			return a.id < b.id
 		end)
 
-		-- Print the sorted rows
 		for _, entity_data in ipairs(entities) do
 			local entity = entity_data.entity
 			local id = entity_data.id

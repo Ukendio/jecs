@@ -11,6 +11,8 @@ end
 local jecs = require("@jecs")
 local mirror = require("@mirror")
 
+math.randomseed(42)
+
 do
 	TITLE(testkit.color.white_underline("Jecs query"))
 	local ecs = jecs.world() :: jecs.World
@@ -28,7 +30,9 @@ do
 			H: jecs.Id
 		)
 			BENCH("4 component", function()
-				for _ in world:query(D, C, B, A) do
+				for _ = 1, START(20) do
+					for _ in world:query(D, C, B, A) do
+					end
 				end
 			end)
 
@@ -43,6 +47,7 @@ do
 		local D7 = ecs:component()
 		local D8 = ecs:component()
 
+		math.randomseed(42)
 		local function flip()
 			return math.random() >= 0.15
 		end
@@ -118,7 +123,9 @@ do
 			H: jecs.Id
 		)
 			BENCH("4 component", function()
-				for _ in world:query(D, C, B, A) do
+				for _ = 1, START(20) do
+					for _ in world:query(D, C, B, A) do
+					end
 				end
 			end)
 		end
@@ -132,8 +139,9 @@ do
 		local D7 = ecs:component()
 		local D8 = ecs:component()
 
+		math.randomseed(42)
 		local function flip()
-			return math.random() >= 0.5
+			return math.random() >= 0.15
 		end
 
 		local added = 0
@@ -173,9 +181,11 @@ do
 				ecs:set(entity, D8, { value = true })
 			end
 
-			if flip() then
+			if #combination == 7 then
+				added += 1
 				ecs:set(entity, D1, { value = true })
 			end
+			archetypes[combination] = true
 		end
 
 		local a = 0

@@ -37,7 +37,7 @@ local T2 = world:entity()
 --[[
 	(OnDelete, Remove)
 	Removes the component from all entities when the component is deleted.
-	Default behavior, safe cleanup.
+	Default behaviour, safe cleanup.
 --]]
 
 world:add(T1, pair(jecs.OnDelete, jecs.Remove))

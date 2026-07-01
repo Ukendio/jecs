@@ -1,104 +1,85 @@
 local jecs = require("@jecs")
 local world = jecs.world()
 
-
 local Position = world:component() :: jecs.Id<vector>
+local Velocity = world:component() :: jecs.Id<vector>
 
---[[
-	When an entity moves to a new archetype, several things happen:
-
-	1. The entity is removed from the old archetype's entity list
-	2. Component data is copied from old columns to new columns (if the component
-	   exists in both archetypes)
-	3. The entity is added to the new archetype's entity list
-	4. The entity's record is updated to point to the new archetype
-	5. The entity's row index is updated to its position in the new archetype
-
-	This movement is what makes adding/removing components relatively expensive
-	compared to just setting component values. But it's necessary to maintain
-	the invariant that all entities in an archetype have exactly the same
-	component set.
-]]
-
-
-
--- When you create an entity, it starts with no components. All entities with
--- no components belong to the ROOT_ARCHETYPE.
--- This is the starting point for all entities.
+-- Suppose we have two entities with positions. We can keep their positions
+-- together in an array, with their entity ids in another array alongside it.
 
 local e1 = world:entity()
+local e2 = world:entity()
 world:set(e1, Position, vector.create(10, 20, 30))
+world:set(e2, Position, vector.create(40, 50, 60))
 
 --[[
-	Archetypes are the fundamental storage unit in an archetypal ECS.
-	An archetype represents a unique combination of components.
-	All entities with exactly the same set of components belong to the same archetype.
+	The storage now looks like this:
 
-	When you add a component to an entity, the entity must move from its current
-	archetype to a new archetype that includes the new component.
-	This transition process includes several operations:
+	    entities     Position
+	    e1           (10, 20, 30)
+	    e2           (40, 50, 60)
 
-	1. The entity is removed from the old archetype's entity list
-	2. Component data is copied from old columns to new columns (if the component
-	   exists in both archetypes)
-	3. The entity is added to the new archetype's entity list
-	4. The entity's record is updated to point to the new archetype
-	5. The entity's row index is updated to its position in the new archetype
-	If that archetype
-	doesn't exist yet, it must be created.
+	Each column is a separate array. The values at a given row belong to the
+	entity at that row. Jecs calls this group an archetype. Entities with the
+	same component set share an archetype, so a query can match the whole group
+	and then walk its columns without checking each entity's components.
+]]
 
-	When an Archetype is created, it performs several operations:
+-- Now give only e1 a velocity.
+world:set(e1, Velocity, vector.create(1, 0, 0))
 
-	1. Allocates a new archetype ID (increments max_archetype_id)
-	2. Creates storage columns
-	3. Registers the archetype
-	4. Updates component records
-	5. Propagates it to cached queries that needs to update its list of archetyps
+--[[
+	The entities need different columns now, so they live in different archetypes:
 
-	Archetypes are connected in a graph structure. Each archetype has edges that
-	point to other archetypes you can reach by adding or removing components.
+	    [Position]                [Position, Velocity]
+	    e2: (40, 50, 60)          e1: (10, 20, 30), (1, 0, 0)
 
-	For example:
-	- ROOT_ARCHETYPE has an edge for Position -> [Position]
-	- [Position] has an edge for Velocity -> [Position, Velocity]
-	- [Position] has an edge (backwards) for Position -> ROOT_ARCHETYPE
+	Jecs copies e1's Position into the destination and writes its Velocity there.
+	It fills the hole in the old archetype with its last row, which here is e2.
+	The entity records are updated to point to their new rows.
 
-	This graph is cached. When you add a component, the ECS first checks if
-	there's already an edge from the current archetype for that component.
-	If the edge exists, it uses the cached archetype.
+	Adding or removing a component can therefore copy values from several
+	columns. Updating a value that is already there only writes to its column:
+]]
 
-	If an edge doesn't exist it will do the following operations:
-	   a. Create a new component list: [Position, Velocity] (sorted)
-	   b. Hash it to get the type string
-	   c. Check if archetype exists (might have been created by another entity)
-	   d. If not, create it
-	   e. Cache the edge in both directions
+world:set(e1, Position, vector.create(11, 20, 30))
 
-	This caching is what makes archetype transitions fast. Instead of searching
-	through all archetypes every time, you just follow the graph edges.
+--[[
+	To find the destination for that first move, jecs builds the sorted component
+	list [Position, Velocity] and looks up the archetype for it. If it doesn't
+	exist, jecs allocates its columns and registers it with component indices
+	and matching cached queries.
 
-	The edge caching happens in both directions:
-	- [Position] -> [Position, Velocity] (for adding Velocity)
-	- [Position, Velocity] -> [Position] (for removing Velocity)
+	We don't need to repeat that lookup for every entity making the same move.
+	The source archetype remembers the destination under Velocity. This is an
+	edge between the two archetypes. The next entity can follow that edge:
+]]
 
+world:set(e2, Velocity, vector.create(0, 1, 0))
+
+-- Finding the destination is now a table lookup. Moving the row still copies
+-- its component values. The reverse edge is cached too, so removing Velocity
+-- takes e1 back to [Position].
+world:remove(e1, Velocity)
+
+--[[
+	Pairs are component ids too. Changing the target changes the id, so these
+	two entities have different component sets even though both use Likes:
 ]]
 
 local pair = jecs.pair
-
-local Likes = world:component()
+local Likes = world:entity()
 local alice = world:entity()
 local bob = world:entity()
-local charlie = world:entity()
-
-local e2 = world:entity()
-world:add(e2, pair(Likes, alice))  	-- Creates archetype [pair(Likes, alice)]
 
 local e3 = world:entity()
-world:add(e3, pair(Likes, bob))   	-- Creates archetype [pair(Likes, bob)]
+world:add(e3, pair(Likes, alice)) -- [pair(Likes, alice)]
 
 local e4 = world:entity()
-world:add(e3, pair(Likes, charlie)) -- Creates archetype [pair(Likes, charlie)]
-world:add(e3, pair(Likes, bob)) 	-- Creates archetype [pair(Likes, bob), pair(Likes, charlie)]
+world:add(e4, pair(Likes, bob))   -- [pair(Likes, bob)]
 
--- Each different target creates a new archetype, leading to fragmentation
--- This is why relationships can increase archetype count significantly
+world:add(e3, pair(Likes, bob))  -- [pair(Likes, alice), pair(Likes, bob)]
+
+-- Each distinct combination needs its own archetype. A query matching many
+-- combinations has more arrays to visit; see 040_fragmentation.luau.
+-- DontFragment uses separate storage; see 044_dont_fragment.luau.

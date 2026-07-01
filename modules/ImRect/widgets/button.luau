@@ -78,17 +78,6 @@ local function update_over_state(state: Button_State, theme: Button_Theme, statu
 		if state.over_effect_t == 0 then state.over_duration = 0 end
 	end
 
-	-- `DOWN` is set globally whenever M1 is held (`get_status_flags` ORs it
-	-- in regardless of cursor position so widgets that initiated a click
-	-- and were dragged off still register as "currently pressed"). We must
-	-- only animate toward the down state when *this* widget is the one
-	-- being interacted with i.e. the cursor is over it, or it's tracking
-	-- its own pressed state. Otherwise every widget on screen would dim
-	-- into its `surface_color_down` whenever the user clicks anything.
-	-- `DOWN` is global while M1 is held, so don't use it by itself to decide
-	-- whether this widget should appear pressed. Only transition to the down
-	-- state if this widget is hovered or tracking its own pressed state.
-	-- Otherwise every widget would dim to `surface_color_down` on any click.	
 	local interacting = bit32.band(status, DOWN) ~= 0 and (is_over or state.pressed)
 	if interacting then
 		state.down_effect_t = move_toward(state.down_effect_t, 1, dt * theme.down_fade_in_speed)
