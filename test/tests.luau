@@ -573,6 +573,28 @@ TEST("bulk", function()
 		CHECK(world:get(e, c3) == "hello")
 	end
 
+	do CASE "Should set false values on an entity without components"
+		local world = jecs.world()
+		local c1, c2 = world:component(), world:component()
+
+		local e = world:entity()
+		jecs.bulk_insert(world, e, { c1, c2 }, { false, 1 })
+		CHECK(world:has(e, c1))
+		CHECK(world:get(e, c1) == false)
+		CHECK(world:get(e, c2) == 1)
+	end
+
+	do CASE "Should set false values on an entity with components"
+		local world = jecs.world()
+		local c1, c2 = world:component(), world:component()
+
+		local e = world:entity()
+		world:set(e, c2, 1)
+		jecs.bulk_insert(world, e, { c1 }, { false })
+		CHECK(world:get(e, c1) == false)
+		CHECK(world:get(e, c2) == 1)
+	end
+
 	do CASE "Should ensure archetype ids are sorted"
 		local world = jecs.world()
 		local c1, c2, c3 = world:component(), world:component(), world:component()
