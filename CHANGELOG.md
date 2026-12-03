@@ -8,6 +8,9 @@
 ### Changed
 - `OnRemove` hooks so that they are allowed to move entity's archetype even during deletion.
 
+### Removed
+- `World:targets`. Use `world:target(entity, relation, index)` with an increasing index instead.
+
 ## 0.8.0
 
 ### Added

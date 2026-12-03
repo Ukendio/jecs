@@ -241,7 +241,6 @@ type world = {
 	entity: (self: world, id: i53?) -> i53,
 	component: (self: world) -> i53,
 	target: (self: world, id: i53, relation: i53, index: number?) -> i53?,
-	targets: (self: world, id: i53, relation: i53) -> () -> i53,
 	delete: (self: world, id: i53) -> (),
 	add: (self: world, id: i53, component: i53) -> (),
 	set: (self: world, id: i53, component: i53, data: any) -> (),
@@ -329,9 +328,6 @@ export type World = {
 		& (<T, a, b>(World, Entity<T>, Component<a>, Component<a>) -> boolean)
 		& (<T, a, b, c>(World, Entity<T>, Component<a>, Component<b>, Component<c>) -> boolean)
 		& <T, a, b, c, d>(World, Entity<T>, Component<a>, Component<b>, Component<c>, Component<d>) -> boolean,
-
-	--- Returns an iterator for all targets of a relationship.
-	targets: <T>(self: World, id: Entity<T> | number, relation: ecs_entity_t<Component>) -> () -> Id,
 
 	--- Get parent (target of ChildOf relationship) for entity. If there is no ChildOf relationship pair, it will return nil.
 	parent: <T>(self: World, entity: Entity<T>) -> Entity?,
@@ -7166,77 +7162,6 @@ local function world_new(DEBUG: boolean?)
 		return entity_index_get_alive(world.entity_index, ECS_PAIR_SECOND(nth))
 	end
 
-	local function world_targets(world: world, entity: i53, relation: i53): () -> i53
-		local NOOP = NOOP :: () -> i53
-
-		local record = entity_index_try_get_unsafe(entity)
-		if not record then
-			return NOOP
-		end
-
-		local archetype = record.archetype
-		if not archetype then
-			return NOOP
-		end
-
-		local r = ECS_PAIR(relation, EcsWildcard)
-		local ct_idx = world.component_index
-		local idr = ct_idx[r]
-
-		if not idr then
-			return NOOP
-		end
-
-		local archetype_id = archetype.id
-		local count = idr.counts[archetype_id]
-		if not count then
-			local wsparse = idr.sparse
-			if wsparse then
-				local widx = pool_find(wsparse, entity)
-				if widx ~= 0 then
-					local v = wsparse.values[widx]
-					if wsparse.exclusive then
-						local done = false
-						return function(): i53
-							if done then
-								return nil :: any
-							end
-							done = true
-							return entity_index_get_alive(entity_index, ECS_PAIR_SECOND(v)) :: any
-						end
-					end
-					local list: { i53 } = v
-					local i = 0
-					local n = #list
-					return function(): i53
-						i += 1
-						if i > n then
-							return nil :: any
-						end
-						return entity_index_get_alive(entity_index, ECS_PAIR_SECOND(list[i])) :: any
-					end
-				end
-			end
-			return NOOP
-		end
-
-		local nth = idr.records[archetype_id]
-		local end_count = nth + count
-
-		local archetype_types = archetype.types
-		local sparse_array = entity_index.sparse_array
-		local dense_array = entity_index.dense_array
-
-		return function(): i53
-			if nth == end_count then
-				return nil::any
-			end
-			local target = dense_array[sparse_array[ECS_PAIR_SECOND(archetype_types[nth])].dense]
-			nth += 1
-			return target
-		end
-	end
-
 	local function world_parent(world: world, entity: i53): i53?
 		return world_target(world, entity, EcsChildOf, 0)
 	end
@@ -7941,7 +7866,6 @@ local function world_new(DEBUG: boolean?)
 	world.get = world_get :: any
 	world.has = world_has :: any
 	world.target = world_target
-	world.targets = world_targets
 	world.parent = world_parent
 	world.contains = world_contains
 	world.exists = world_exists
