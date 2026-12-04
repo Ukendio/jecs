@@ -2073,19 +2073,19 @@ end
 	                                  - Marcus
 ]]
 
-local OP_ARCHETYPES 	  = 1
-local OP_POOL 			= 2
-local OP_UNION 		   = 3
-local OP_RESOLVE 	     = 4
-local OP_DF_FETCH 		= 5
-local OP_DF_CHECK 		= 6
-local OP_DF_NOT		   = 7
+local OP_ARCHETYPES       = 1
+local OP_POOL             = 2
+local OP_UNION            = 3
+local OP_RESOLVE          = 4
+local OP_DF_FETCH         = 5
+local OP_DF_CHECK         = 6
+local OP_DF_NOT           = 7
 local OP_COL_FETCH        = 8
 local OP_COL_CHECK        = 9
-local OP_COL_NOT 		 = 10
-local OP_WC_FETCH 		= 11
-local OP_UNION_NOT 	   = 12
-local OP_UNION_DEDUPE 	= 13
+local OP_COL_NOT          = 10
+local OP_WC_FETCH         = 11
+local OP_UNION_NOT        = 12
+local OP_UNION_DEDUPE     = 13
 local OP_UNION_FETCH      = 14
 
 type queryop = {
