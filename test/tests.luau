@@ -1726,6 +1726,87 @@ TEST("world:added", function()
 	end
 end)
 
+TEST("Disconnecting during signal dispatch", function()
+
+	do CASE "added still notifies the other listener"
+		local world = jecs.world()
+		local component = world:component() :: Id<number>
+		local once, persistent = 0, 0
+		local disconnect: () -> ()
+		disconnect = world:added(component, function()
+			once += 1
+			disconnect()
+		end)
+		world:added(component, function()
+			persistent += 1
+		end)
+
+		local function trigger()
+			local entity = world:entity()
+			world:set(entity, component, 1)
+			world:set(entity, component, 2)
+			world:remove(entity, component)
+		end
+
+		trigger()
+		CHECK(once == 1 and persistent == 1)
+		trigger()
+		CHECK(once == 1 and persistent == 2)
+	end
+
+	do CASE "changed still notifies the other listener"
+		local world = jecs.world()
+		local component = world:component() :: Id<number>
+		local once, persistent = 0, 0
+		local disconnect: () -> ()
+		disconnect = world:changed(component, function()
+			once += 1
+			disconnect()
+		end)
+		world:changed(component, function()
+			persistent += 1
+		end)
+
+		local function trigger()
+			local entity = world:entity()
+			world:set(entity, component, 1)
+			world:set(entity, component, 2)
+			world:remove(entity, component)
+		end
+
+		trigger()
+		CHECK(once == 1 and persistent == 1)
+		trigger()
+		CHECK(once == 1 and persistent == 2)
+	end
+
+	do CASE "removed still notifies the other listener"
+		local world = jecs.world()
+		local component = world:component() :: Id<number>
+		local once, persistent = 0, 0
+		local disconnect: () -> ()
+		disconnect = world:removed(component, function()
+			once += 1
+			disconnect()
+		end)
+		world:removed(component, function()
+			persistent += 1
+		end)
+
+		local function trigger()
+			local entity = world:entity()
+			world:set(entity, component, 1)
+			world:set(entity, component, 2)
+			world:remove(entity, component)
+		end
+
+		trigger()
+		CHECK(once == 1 and persistent == 1)
+		trigger()
+		CHECK(once == 1 and persistent == 2)
+	end
+end)
+
 -- FOCUS()
 TEST("world:range()", function()
 

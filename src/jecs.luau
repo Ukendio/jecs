@@ -6473,7 +6473,7 @@ local function world_new(DEBUG: boolean?)
 
 	local observable = {}
 
-	type Signal = { [i53]: { Listener<any> } }
+	type Signal = { [i53]: { listeners: { Listener<any> } } }
 
 	local signals = {
 		added = {} :: Signal,
@@ -6917,19 +6917,20 @@ local function world_new(DEBUG: boolean?)
 		& ((e: i53, id: i53, delete: boolean?) -> ())
 
 	world.added = function<T>(_: world, component: i53, fn: Listener<T>)
-		local listeners = signals.added[component]
-		if not listeners then
-			listeners = {}
-			signals.added[component] = listeners
+		local signal = signals.added[component]
+		if not signal then
+			signal = { listeners = {} }
+			signals.added[component] = signal
+			local state = signal
 
 			local function on_add(entity, id, value, oldarchetype)
-				for _, listener in listeners :: { Listener<T> } do
+				for _, listener in state.listeners :: { Listener<T> } do
 					listener(entity, id, value, oldarchetype)
 				end
 			end
 			local existing_hook = world_get(world, component, EcsOnAdd) :: Listener<T>
 			if existing_hook then
-				table.insert(listeners, existing_hook)
+				table.insert(state.listeners, existing_hook)
 			end
 
 			local idr_pair = component_index[ECS_PAIR(component, EcsWildcard)]
@@ -6950,13 +6951,19 @@ local function world_new(DEBUG: boolean?)
 			end
 			world_set(world, component, EcsOnAdd, on_add)
 		end
-		table.insert(listeners, fn)
+		-- Dispatch reads an immutable snapshot. Subscriptions changed while
+		-- a callback runs affect the next emission, not this one.
+		local nextListeners = table.clone(signal.listeners)
+		table.insert(nextListeners, fn)
+		signal.listeners = nextListeners
 		return function()
+			local listeners = table.clone(signal.listeners)
 			local n = #listeners
 			local i = table.find(listeners, fn::Listener<any>)
 			assert(i, "Listener not found, maybe you tried to disconnect it twice")
 			listeners[i] = listeners[n]
 			listeners[n] = nil
+			signal.listeners = listeners
 		end
 	end
 
@@ -6965,18 +6972,19 @@ local function world_new(DEBUG: boolean?)
 		component: i53,
 		fn: Listener<T>
 	)
-		local listeners = signals.changed[component]
-		if not listeners then
-			listeners = {}
-			signals.changed[component] = listeners
+		local signal = signals.changed[component]
+		if not signal then
+			signal = { listeners = {} }
+			signals.changed[component] = signal
+			local state = signal
 			local function on_change(entity, id, value, oldarchetype)
-				for _, listener in listeners :: { Listener<T> }  do
+				for _, listener in state.listeners :: { Listener<T> }  do
 					listener(entity, id, value, oldarchetype)
 				end
 			end
 			local existing_hook = world_get(world, component, EcsOnChange) :: Listener<T>?
 			if existing_hook then
-				table.insert(listeners, existing_hook)
+				table.insert(state.listeners, existing_hook)
 			end
 
 			local idr_pair = component_index[ECS_PAIR(component, EcsWildcard)]
@@ -6999,30 +7007,37 @@ local function world_new(DEBUG: boolean?)
 
 			world_set(world, component, EcsOnChange, on_change)
 		end
-		table.insert(listeners, fn)
+		-- Dispatch reads an immutable snapshot. Subscriptions changed while
+		-- a callback runs affect the next emission, not this one.
+		local nextListeners = table.clone(signal.listeners)
+		table.insert(nextListeners, fn)
+		signal.listeners = nextListeners
 		return function()
+			local listeners = table.clone(signal.listeners)
 			local n = #listeners
 			local i = table.find(listeners, fn::Listener<any>)
 			assert(i, "Listener not found, maybe you tried to disconnect it twice")
 			listeners[i] = listeners[n]
 			listeners[n] = nil
+			signal.listeners = listeners
 		end
 	end
 
 	world.removed = function<T>(_: world, component: i53, fn: (i53, i53, boolean?) -> ())
-		local listeners = signals.removed[component]
-		if not listeners then
-			listeners = {}
-			signals.removed[component] = listeners
+		local signal = signals.removed[component]
+		if not signal then
+			signal = { listeners = {} }
+			signals.removed[component] = signal
+			local state = signal
 			local function on_remove(entity, id, delete)
-				for _, listener in listeners :: { (...any) -> () } do
+				for _, listener in state.listeners :: { (...any) -> () } do
 					listener(entity, id, delete)
 				end
 			end
 
 			local existing_hook = world_get(world, component, EcsOnRemove) :: Listener<T>
 			if existing_hook then
-				table.insert(listeners, existing_hook)
+				table.insert(state.listeners, existing_hook)
 			end
 
 			local idr_pair = component_index[ECS_PAIR(component, EcsWildcard)]
@@ -7046,14 +7061,20 @@ local function world_new(DEBUG: boolean?)
 			world_set(world, component, EcsOnRemove, on_remove)
 		end
 
-		table.insert(listeners, fn::Listener<any>)
+		-- Dispatch reads an immutable snapshot. Subscriptions changed while
+		-- a callback runs affect the next emission, not this one.
+		local nextListeners = table.clone(signal.listeners)
+		table.insert(nextListeners, fn::Listener<any>)
 
+		signal.listeners = nextListeners
 		return function()
+			local listeners = table.clone(signal.listeners)
 			local n = #listeners
 			local i = table.find(listeners, fn::Listener<any>)
 			assert(i, "Listener not found, maybe you tried to disconnect it twice")
 			listeners[i] = listeners[n]
 			listeners[n] = nil
+			signal.listeners = listeners
 		end
 	end
 
