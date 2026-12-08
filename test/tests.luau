@@ -1726,6 +1726,52 @@ TEST("world:added", function()
 	end
 end)
 
+TEST("Signals on a component also used as a relation", function()
+	local function setup()
+		local world = jecs.world()
+		local A = world:component() :: Id<number>
+		local relation = pair(A, world:entity())
+		local entity = world:entity()
+		world:set(entity, A, 1)
+		world:set(entity, relation, 2)
+		return world, A, relation, entity
+	end
+
+	do CASE "Added fires for both IDs after both records are cached"
+		local world, A, relation = setup()
+		local ids: { Id } = {}
+		world:added(A, function(_, id)
+			table.insert(ids, id)
+		end)
+		local entity = world:entity()
+		world:set(entity, A, 3)
+		world:set(entity, relation, 4)
+		CHECK(#ids == 2 and ids[1] == A and ids[2] == relation)
+	end
+
+	do CASE "Changed fires for both IDs after both records are cached"
+		local world, A, relation, entity = setup()
+		local ids: { Id } = {}
+		world:changed(A, function(_, id)
+			table.insert(ids, id)
+		end)
+		world:set(entity, A, 3)
+		world:set(entity, relation, 4)
+		CHECK(#ids == 2 and ids[1] == A and ids[2] == relation)
+	end
+
+	do CASE "Removed fires for both IDs after both records are cached"
+		local world, A, relation, entity = setup()
+		local ids: { Id } = {}
+		world:removed(A, function(_, id)
+			table.insert(ids, id)
+		end)
+		world:remove(entity, A)
+		world:remove(entity, relation)
+		CHECK(#ids == 2 and ids[1] == A and ids[2] == relation)
+	end
+end)
+
 -- FOCUS()
 TEST("world:range()", function()
 
