@@ -569,7 +569,9 @@ local function ECS_PAIR_SECOND(e: i53): i24
 	return (e - ECS_PAIR_OFFSET) % ECS_ENTITY_MASK
 end
 
-local ECS_PAIR_ISA_WILDCARD = EcsWildcard + (EcsIsA * ECS_ENTITY_MASK) + ECS_PAIR_OFFSET
+local ECS_PAIR_ISA_WILDCARD = ECS_PAIR(EcsIsA, EcsWildcard)
+local ECS_PAIR_ON_DELETE_DELETE = ECS_PAIR(EcsOnDelete, EcsDelete)
+local ECS_PAIR_ON_DELETE_TARGET_DELETE = ECS_PAIR(EcsOnDeleteTarget, EcsDelete)
 
 local ECS_DEBUG_ERROR_TRAIT_IN_USE = [=[
 	Cannot change the traits of a component that is already in use as storage.
@@ -890,46 +892,6 @@ local function WORLD_HAS(world: world, entity: i53, id: i53): boolean
 	return archetype.columns_map[id] ~= nil
 end
 
-local function WORLD_TARGET(world: world, entity: i53, relation: i53, index: number?): i53?
-	local entity_index = world.entity_index
-	local record = entity_index_try_get(entity_index, entity)
-	if not record then
-		return nil
-	end
-
-	local archetype = record.archetype
-	if not archetype then
-		return nil
-	end
-
-	local r = ECS_PAIR(relation, EcsWildcard)
-	local idr = world.component_index[r]
-
-	if not idr then
-		return nil
-	end
-
-	local archetype_id = archetype.id
-	local count = idr.counts[archetype_id]
-	if not count then
-		return nil
-	end
-
-	local nth = index or 0
-
-	if nth >= count then
-		return nil
-	end
-
-	nth = archetype.types[nth + idr.records[archetype_id]]
-
-	if not nth then
-		return nil
-	end
-
-	return entity_index_get_alive(entity_index, ECS_PAIR_SECOND(nth :: number))
-end
-
 local function ECS_ID_IS_WILDCARD(e: i53): boolean
 	if not ECS_IS_PAIR(e) then return false end
 	local first = ECS_PAIR_FIRST(e)
@@ -1082,87 +1044,61 @@ end
 
 local function id_record_create(world: world, component_index: Map<i53, componentrecord>, id: i53): componentrecord
 	local entity_index = world.entity_index
-	local flags = ECS_ID_MASK
 	local relation = id
 	local target = 0
 	local is_pair = ECS_IS_PAIR(id :: number)
 
-	local has_delete = false
-	local has_delete_target = false
-	local is_exclusive = false
-
 	if is_pair then
 		relation = entity_index_get_alive(entity_index, ECS_PAIR_FIRST(id)) :: i53
-		ecs_assert(relation and entity_index_is_alive(entity_index, relation), ECS_INTERNAL_ERROR_INVALID_ENTITIES)
+		ecs_assert(relation, ECS_INTERNAL_ERROR_INVALID_ENTITIES)
 		target = entity_index_get_alive(entity_index, ECS_PAIR_SECOND(id)) :: i53
-		ecs_assert(target and entity_index_is_alive(entity_index, target), ECS_INTERNAL_ERROR_INVALID_ENTITIES)
+		ecs_assert(target, ECS_INTERNAL_ERROR_INVALID_ENTITIES)
+	end
 
-		local cleanup_policy_target = WORLD_TARGET(world, relation, EcsOnDeleteTarget, 0)
-
-		if cleanup_policy_target == EcsDelete then
-			has_delete_target = true
+	-- Every trait and hook sits on the same entity, so its columns are looked up once.
+	local traits = NULL_ARRAY :: { [i53]: Column }
+	local row = 0
+	local r = entity_index_try_get_any(entity_index, relation)
+	if r then
+		if relation ~= EcsWildcard then
+			r.cr = true
 		end
-
-		if WORLD_HAS(world, relation, EcsExclusive) then
-			is_exclusive = true
-		end
-	end
-
-	local cleanup_policy = WORLD_TARGET(world, relation, EcsOnDelete, 0)
-
-	if cleanup_policy == EcsDelete then
-		has_delete = true
-	end
-
-	local on_add, on_change, on_remove = WORLD_GET(world, relation, EcsOnAdd, EcsOnChange, EcsOnRemove)
-
-	local is_tag = not WORLD_HAS(world, relation, EcsComponent)
-
-	if is_tag and is_pair then
-		is_tag = not WORLD_HAS(world, target, EcsComponent)
-	end
-
-	local is_dont_fragment = WORLD_HAS(world, relation, EcsDontFragment)
-
-	local has_bases = false
-	if not is_pair then
-		local r_component = entity_index_try_get_any(entity_index, id)
-		if r_component then
-			local component_archetype = r_component.archetype
-			if component_archetype and component_archetype.columns_map[ECS_PAIR_ISA_WILDCARD] ~= nil then
-				has_bases = true
-			end
+		if entity_index_is_alive(entity_index, relation) then
+			traits = r.archetype.columns_map
+			row = r.row
 		end
 	end
 
-	flags = bit32.bor(
-		flags,
-		if has_delete then ECS_ID_DELETE else 0,
-		if has_delete_target then ECS_ID_DELETE_TARGET else 0,
-		if is_tag then ECS_ID_IS_TAG else 0,
-		if is_exclusive then ECS_ID_IS_EXCLUSIVE else 0,
-		if has_bases then ECS_ID_HAS_BASES else 0,
-		if is_dont_fragment then ECS_ID_DONT_FRAGMENT else 0
-	)
+	local is_dont_fragment = traits[EcsDontFragment] ~= nil
+	local is_exclusive = is_pair and traits[EcsExclusive] ~= nil
+	local is_tag = traits[EcsComponent] == nil
+
+	local flags = ECS_ID_MASK
+	if traits[ECS_PAIR_ON_DELETE_DELETE] then
+		flags = bit32.bor(flags, ECS_ID_DELETE)
+	end
 
 	if is_pair then
-		if relation ~= EcsWildcard then
-			local r_rel = entity_index_try_get_any(entity_index, relation :: number)
-			if r_rel then
-				r_rel.cr = true
-			end
+		if traits[ECS_PAIR_ON_DELETE_TARGET_DELETE] then
+			flags = bit32.bor(flags, ECS_ID_DELETE_TARGET)
 		end
+		local r_target = entity_index_try_get_any(entity_index, target) :: record
 		if target ~= EcsWildcard then
-			local r_tgt = entity_index_try_get_any(entity_index, target :: number)
-			if r_tgt then
-				r_tgt.cr = true
-			end
+			r_target.cr = true
 		end
-	else
-		local r_id = entity_index_try_get_any(entity_index, id :: number)
-		if r_id then
-			r_id.cr = true
-		end
+		is_tag = is_tag and r_target.archetype.columns_map[EcsComponent] == nil
+	elseif traits[ECS_PAIR_ISA_WILDCARD] then
+		flags = bit32.bor(flags, ECS_ID_HAS_BASES)
+	end
+
+	if is_tag then
+		flags = bit32.bor(flags, ECS_ID_IS_TAG)
+	end
+	if is_exclusive then
+		flags = bit32.bor(flags, ECS_ID_IS_EXCLUSIVE)
+	end
+	if is_dont_fragment then
+		flags = bit32.bor(flags, ECS_ID_DONT_FRAGMENT)
 	end
 
 	local idr = {
@@ -1172,9 +1108,9 @@ local function id_record_create(world: world, component_index: Map<i53, componen
 		flags = flags,
 		cache = {},
 
-		on_add = on_add,
-		on_change = on_change,
-		on_remove = on_remove,
+		on_add = fetch(EcsOnAdd, traits, row),
+		on_change = fetch(EcsOnChange, traits, row),
+		on_remove = fetch(EcsOnRemove, traits, row),
 	} :: componentrecord
 
 	component_index[id] = idr
@@ -1565,8 +1501,9 @@ local function archetype_create(world: world, id_types: { i53 }, ty, prev: i53?)
 	world.archetypes[archetype_id] = archetype
 	world.archetype_edges[archetype_id] = {} :: Map<i53, archetype>
 
+	local observers: { [i53]: { observer } }? = world.observable[EcsOnArchetypeCreate] :: any
 	for id in archetype.columns_map do
-		local observer_list = find_observers(world, EcsOnArchetypeCreate, id)
+		local observer_list = observers and observers[id]
 		if not observer_list then
 			continue
 		end
