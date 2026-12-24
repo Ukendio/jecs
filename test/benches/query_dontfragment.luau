@@ -4,7 +4,7 @@
 local jecs = require("@jecs")
 local testkit = require("@modules/testkit")
 local color = testkit.color
-local BENCH, START = testkit.benchmark()
+local BENCH, START = testkit.benchmark(10)
 
 local function TITLE(s: string)
 	print()
@@ -14,7 +14,7 @@ end
 math.randomseed(42)
 
 local N = 2 ^ 16
-local REPS = 30
+local REPS = 3
 local DontFragment = jecs.DontFragment
 
 do

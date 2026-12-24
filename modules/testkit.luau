@@ -346,54 +346,66 @@ function START(iter: number?): number
 	return n
 end
 
-local function BENCH(name: string, fn: () -> ())
+local function BENCH(name: string, fn: () -> (), samples: number)
 	local active = bench
 	assert(not active, "a benchmark is already in progress")
 
-	bench = {}
-	assert(bench);
-	(collectgarbage :: any)("collect")
+	local time, memory = math.huge, 0
 
-	local mem_start = gcinfo()
-	local time_start = os.clock()
-	local err_msg: string?
+	for _ = 1, samples do
+		bench = {}
+		assert(bench);
+		(collectgarbage :: any)("collect")
 
-	local success = xpcall(fn, function(m: string)
-		err_msg = m .. debug.traceback(nil, 2)
-	end)
+		local mem_start = gcinfo()
+		local time_start = os.clock()
+		local err_msg: string?
 
-	local time_stop = os.clock()
-	local mem_stop = gcinfo()
+		local success = xpcall(fn, function(m: string)
+			err_msg = m .. debug.traceback(nil, 2)
+		end)
 
-	if not success then
-		print(`{WALL}{color.red("ERROR")}{WALL} {name}`)
-		print(color.gray(err_msg :: string))
-	else
+		local time_stop = os.clock()
+		local mem_stop = gcinfo()
+
+		if not success then
+			print(`{WALL}{color.red("ERROR")}{WALL} {name}`)
+			print(color.gray(err_msg :: string))
+			bench = nil
+			return
+		end
+
 		time_start = bench.time_start or time_start
 		mem_start = bench.memory_start or mem_start
 
 		local n = bench.iterations or 1
-		local d, d_unit = convert_units("s", (time_stop - time_start) / n)
-		local a, a_unit = convert_units("B", math.round((mem_stop - mem_start) / n * 1e3))
-
-		local function round(x: number): string
-			return x > 0 and x < 10 and (x - math.floor(x)) > 0 and string.format("%2.1f", x)
-				or string.format("%3.f", x)
+		local sample = (time_stop - time_start) / n
+		if sample < time then
+			time = sample
+			memory = math.round((mem_stop - mem_start) / n * 1e3)
 		end
-
-		print(
-			string.format(
-				`%s %s %s %s{WALL} %s`,
-				color.gray(round(d)),
-				d_unit,
-				color.gray(round(a)),
-				a_unit,
-				color.gray(name)
-			)
-		)
 	end
 
 	bench = nil
+
+	local d, d_unit = convert_units("s", time)
+	local a, a_unit = convert_units("B", memory)
+
+	local function round(x: number): string
+		return x > 0 and x < 10 and (x - math.floor(x)) > 0 and string.format("%2.1f", x)
+			or string.format("%3.f", x)
+	end
+
+	print(
+		string.format(
+			`%s %s %s %s{WALL} %s`,
+			color.gray(round(d)),
+			d_unit,
+			color.gray(round(a)),
+			a_unit,
+			color.gray(name)
+		)
+	)
 end
 
 --------------------------------------------------------------------------------
@@ -549,8 +561,12 @@ return {
 		}
 	end,
 
-	benchmark = function()
-		return BENCH, START
+	-- Runs every benchmark `samples` times and reports the fastest run, which is the one that got interrupted the least. Every run has to do the same work
+	-- for that, so benchmarks have to restore whatever they use up before they call START.
+	benchmark = function(samples: number?)
+		return function(name: string, fn: () -> ())
+			BENCH(name, fn, samples or 1)
+		end, START
 	end,
 
 	disable_formatting = function()

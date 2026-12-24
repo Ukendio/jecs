@@ -2,7 +2,7 @@ local jecs = require("@jecs")
 local testkit = require("@modules/testkit")
 local mirror = require("@mirror")
 
-local BENCH, START = testkit.benchmark()
+local BENCH, START = testkit.benchmark(10)
 
 local function TITLE(s: string)
 	print()
@@ -11,17 +11,17 @@ end
 
 local N = 2 ^ 14
 
-local function setup(component_count: number)
-	local world = jecs.world()
+local function setup(lib: typeof(jecs), component_count: number)
+	local world = lib.world()
 	local comps = {}
 	for i = 1, component_count do
 		comps[i] = world:component()
 	end
 	local Frag = world:component()
 	local Sparse = world:component()
-	world:add(Sparse, jecs.DontFragment)
+	world:add(Sparse, lib.DontFragment)
 
-	local entities = table.create(N) :: {jecs.Entity}
+	local entities = table.create(N) :: { jecs.Entity }
 	for i = 1, N do
 		local e = world:entity()
 		for _, c in comps do
@@ -29,97 +29,46 @@ local function setup(component_count: number)
 		end
 		entities[i] = e
 	end
-
-	-- warm archetypes/edges so the benches measure the ops, not table creation
-	world:add(entities[1], Frag)
-	world:remove(entities[1], Frag)
-	world:add(entities[1], Sparse)
-	world:remove(entities[1], Sparse)
 
 	return world, entities, Frag, Sparse
 end
 
-do
-	TITLE("add/remove 31st id, entities with 30 components")
-	local world, entities, Frag, Sparse = setup(30)
-
-	BENCH("add fragmenting", function()
-		for i = 1, START(N) do
-			world:add(entities[i], Frag)
+local function bench(world: jecs.World, entities: { jecs.Entity }, id: jecs.Id, label: string)
+	BENCH(`add {label}`, function()
+		for _, e in entities do
+			world:remove(e, id)
 		end
-	end)
 
-	BENCH("remove fragmenting", function()
-		for i = 1, START(N) do
-			world:remove(entities[i], Frag)
-		end
-	end)
-
-	BENCH("add sparse (DontFragment)", function()
-		for i = 1, START(N) do
-			world:add(entities[i], Sparse)
-		end
-	end)
-
-	BENCH("remove sparse (DontFragment)", function()
-		for i = 1, START(N) do
-			world:remove(entities[i], Sparse)
-		end
-	end)
-end
-
-do
-	TITLE("add/remove 3rd id, entities with 2 components (reference)")
-	local world, entities, Frag, Sparse = setup(2)
-
-	local w = mirror.world()
-	local id = w:entity()
-	local ents = table.create(N) :: {jecs.Entity}
-	local comps = {}
-	for i = 1, 2 do
-		comps[i] = world:component()
-	end
-	for i = 1, N do
-		local e = world:entity()
-		for _, c in comps do
-			world:set(e, c, i)
-		end
-		entities[i] = e
-	end
-
-	BENCH("add fragmenting", function()
-		for i = 1, START(N) do
-			world:add(entities[i], Frag)
-		end
-	end)
-
-	BENCH("remove fragmenting", function()
-		for i = 1, START(N) do
-			world:remove(entities[i], Frag)
-		end
-	end)
-	
-	BENCH("add fragmenting M", function()
 		for i = 1, START(N) do
 			world:add(entities[i], id)
 		end
 	end)
 
-	BENCH("remove fragmenting M", function()
+	BENCH(`remove {label}`, function()
+		for _, e in entities do
+			world:add(e, id)
+		end
+
 		for i = 1, START(N) do
 			world:remove(entities[i], id)
 		end
 	end)
+end
 
-	BENCH("add sparse (DontFragment)", function()
-		for i = 1, START(N) do
-			world:add(entities[i], Sparse)
-		end
-	end)
+do
+	TITLE("add/remove 31st id, entities with 30 components")
+	local world, entities, Frag, Sparse = setup(jecs, 30)
 
-	BENCH("remove sparse (DontFragment)", function()
-		for i = 1, START(N) do
-			world:remove(entities[i], Sparse)
-		end
-	end)
+	bench(world, entities, Frag, "fragmenting")
+	bench(world, entities, Sparse, "sparse (DontFragment)")
+end
+
+do
+	TITLE("add/remove 3rd id, entities with 2 components (reference)")
+	local world, entities, Frag, Sparse = setup(jecs, 2)
+	local mirror_world, mirror_entities, MirrorFrag = setup(mirror :: any, 2)
+
+	bench(world, entities, Frag, "fragmenting")
+	bench(mirror_world, mirror_entities, MirrorFrag, "fragmenting (mirror)")
+	bench(world, entities, Sparse, "sparse (DontFragment)")
 end

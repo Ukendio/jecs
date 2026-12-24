@@ -4,7 +4,7 @@
 local jecs = require("@jecs")
 local mirror = require("@mirror")
 local testkit = require("@modules/testkit")
-local BENCH, START = testkit.benchmark()
+local BENCH, START = testkit.benchmark(10)
 
 local function TITLE(s: string)
 	print()
@@ -12,7 +12,7 @@ local function TITLE(s: string)
 end
 
 local N = 2 ^ 12
-local REPS = 100
+local REPS = 10
 
 local function run(lib, label: string)
 	TITLE(testkit.color.white_underline(string.format("[%s] IsA inheritance, %d entities", label, N)))

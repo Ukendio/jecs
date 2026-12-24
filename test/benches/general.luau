@@ -1,7 +1,7 @@
 local jecs = require("@jecs")
 local testkit = require("@modules/testkit")
 
-local BENCH, START = testkit.benchmark()
+local BENCH, START = testkit.benchmark(5)
 
 local function TITLE(s: string)
 	print()
@@ -14,14 +14,16 @@ local pair = jecs.pair
 
 do
 	TITLE("create")
-	local world = jecs.world()
 
 	BENCH("entity", function()
+		local world = jecs.world()
+
 		for i = 1, START(N) do
 			world:entity()
 		end
 	end)
 
+	local world = jecs.world()
 	local A = world:component()
 	local B = world:component()
 
@@ -38,13 +40,17 @@ do
 	local world = jecs.world()
 	local A = world:component()
 
-	local entities = table.create(N)
+	local entities = table.create(N) :: { jecs.Entity }
 
 	for i = 1, N do
 		entities[i] = world:entity()
 	end
 
 	BENCH("add", function()
+		for _, entity in entities do
+			world:remove(entity, A)
+		end
+
 		for i = 1, START(N) do
 			world:set(entities[i], A, 1)
 		end
@@ -57,6 +63,10 @@ do
 	end)
 
 	BENCH("remove", function()
+		for _, entity in entities do
+			world:set(entity, A, 1)
+		end
+
 		for i = 1, START(N) do
 			world:remove(entities[i], A)
 		end
@@ -72,7 +82,7 @@ do
 	local world = jecs.world()
 	local A = world:component()
 
-	local entities = table.create(N)
+	local entities = table.create(N) :: { jecs.Entity }
 
 	for i = 1, N do
 		entities[i] = world:entity()
@@ -82,6 +92,10 @@ do
 	local pair = jecs.pair(A, world:entity())
 
 	BENCH("add", function()
+		for _, entity in entities do
+			world:remove(entity, pair)
+		end
+
 		for i = 1, START(N) do
 			world:set(entities[i], pair, 1)
 		end
@@ -94,6 +108,10 @@ do
 	end)
 
 	BENCH("remove", function()
+		for _, entity in entities do
+			world:set(entity, pair, 1)
+		end
+
 		for i = 1, START(N) do
 			world:remove(entities[i], pair)
 		end
@@ -108,7 +126,7 @@ do
 	local B = world:component()
 	local C = world:component()
 	local D = world:component()
-	local entities = table.create(N)
+	local entities = table.create(N) :: { jecs.Entity }
 
 	for i = 1, N do
 		entities[i] = world:entity()
@@ -146,24 +164,24 @@ end
 do
 	TITLE("target")
 
+	local world = jecs.world()
+	local A = world:component()
+	local B = world:component()
+	local C = world:component()
+	local D = world:component()
+	local entities = table.create(N) :: { jecs.Entity }
+
+	for i = 1, N do
+		local ent = world:entity()
+		entities[i] = ent
+
+		world:set(ent, pair(A, A))
+		world:set(ent, pair(A, B))
+		world:set(ent, pair(A, C))
+		world:set(ent, pair(A, D))
+	end
+
 	BENCH("1st target", function()
-		local world = jecs.world()
-		local A = world:component()
-		local B = world:component()
-		local C = world:component()
-		local D = world:component()
-		local entities = table.create(N)
-
-		for i = 1, N do
-			local ent = world:entity()
-			entities[i] = ent
-
-			world:set(ent, pair(A, A))
-			world:set(ent, pair(A, B))
-			world:set(ent, pair(A, C))
-			world:set(ent, pair(A, D))
-		end
-
 		for i = 1, START(N) do
 			world:target(entities[i], A, 0)
 		end
@@ -178,26 +196,26 @@ do
 	TITLE(`query {N} entities`)
 
 	local function view_bench(n: number)
-		BENCH(`{n} entities per archetype`, function()
-			local world = jecs.world()
+		local world = jecs.world()
 
-			local A = world:component()
-			local B = world:component()
-			local C = world:component()
-			local D = world:component()
+		local A = world:component()
+		local B = world:component()
+		local C = world:component()
+		local D = world:component()
 
-			for i = 1, N, n do
-				local ct = world:entity()
-				for j = 1, n do
-					local id = world:entity()
-					world:set(id, A, true)
-					world:set(id, B, true)
-					world:set(id, C, true)
-					world:set(id, D, true)
-					world:add(id, ct)
-				end
+		for i = 1, N, n do
+			local ct = world:entity()
+			for j = 1, n do
+				local id = world:entity()
+				world:set(id, A, true)
+				world:set(id, B, true)
+				world:set(id, C, true)
+				world:set(id, D, true)
+				world:add(id, ct)
 			end
+		end
 
+		BENCH(`{n} entities per archetype`, function()
 			local q = world:query(A, B, C, D)
 			q:archetypes()
 			START()
@@ -206,24 +224,6 @@ do
 		end)
 
 		BENCH(`inlined query`, function()
-			local world = jecs.world()
-			local A = world:component()
-			local B = world:component()
-			local C = world:component()
-			local D = world:component()
-
-			for i = 1, N, n do
-				local ct = world:entity()
-				for j = 1, n do
-					local id = world:entity()
-					world:set(id, A, true)
-					world:set(id, B, true)
-					world:set(id, C, true)
-					world:set(id, D, true)
-					world:add(id, ct)
-				end
-			end
-
 			local archetypes = world:query(A, B, C, D):archetypes()
 			START()
 			-- for _, archetype in archetypes do

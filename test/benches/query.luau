@@ -2,7 +2,7 @@
 --!native
 
 local testkit = require("@modules/testkit")
-local BENCH, START = testkit.benchmark()
+local BENCH, START = testkit.benchmark(10)
 local function TITLE(title: string)
 	print()
 	print(testkit.color.white(title))
