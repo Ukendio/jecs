@@ -324,6 +324,92 @@ TEST("Ensure archetype edges get cleaned", function()
 	CHECK(edges[arch_a.id] == nil)
 end)
 
+TEST("component records forget destroyed archetypes", function()
+	do CASE "the cache does not grow when parents come and go"
+		local world = jecs.world()
+		local Health = world:component()
+		local function spawn(i: number)
+			local parent = world:entity()
+			local child = world:entity()
+			world:set(child, Health, i)
+			world:add(child, pair(ChildOf, parent))
+			return parent
+		end
+
+		spawn(0) -- Keeps the record of (ChildOf, *) around
+		for i = 1, 1000 do
+			world:delete(spawn(i))
+		end
+
+		for _, id in { Health, pair(ChildOf, __) } do
+			local idr = world.component_index[id]
+			CHECK(#idr.cache <= 2 * idr.size + 17)
+		end
+	end
+
+	do CASE "compacting the cache keeps the archetypes that are alive"
+		local world = jecs.world()
+		local Health = world:component()
+		local alive = {}
+		local expired = {}
+		for i = 1, 200 do
+			local parent = world:entity()
+			local child = world:entity()
+			world:set(child, Health, i)
+			world:add(child, pair(ChildOf, parent))
+			if i % 5 == 0 then
+				table.insert(alive, child)
+			else
+				table.insert(expired, parent)
+			end
+		end
+		for _, parent in expired do
+			world:delete(parent)
+		end
+
+		local count = 0
+		for e, health in world:query(Health, pair(ChildOf, __)) do
+			count += 1
+			CHECK(health == world:get(e, Health))
+			CHECK(table.find(alive, e))
+		end
+		CHECK(count == #alive)
+
+		local previous = 0
+		for _, archetype_id in world.component_index[Health].cache do
+			CHECK(archetype_id > previous)
+			previous = archetype_id
+		end
+	end
+
+	do CASE "cascading deletes reach every archetype"
+		local world = jecs.world()
+		local parent = world:entity()
+		local children = {}
+		for i = 1, 100 do
+			local child = world:entity()
+			world:add(child, world:entity()) -- One archetype per child
+			world:add(child, pair(ChildOf, parent))
+
+			local grandchild = world:entity()
+			world:add(grandchild, world:entity())
+			world:add(grandchild, pair(ChildOf, child))
+
+			table.insert(children, child)
+			table.insert(children, grandchild)
+		end
+		world:delete(parent)
+
+		local alive = 0
+		for _, child in children do
+			if world:contains(child) then
+				alive += 1
+			end
+		end
+		CHECK(alive == 0)
+	end
+end)
+
 TEST("repeated entity cached query", function()
 	local pair = jecs.pair
 	local world = jecs.world()

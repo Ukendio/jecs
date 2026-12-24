@@ -1763,6 +1763,23 @@ local function archetype_delete(world: world, archetype: archetype, row: number)
 	end
 end
 
+-- Drops destroyed archetypes from the cache and keeps the order of the others.
+local function id_record_compact(idr: componentrecord)
+	local cache = idr.cache
+	local records = idr.records
+	local last = #cache
+	local n = 0
+	for i = 1, last do
+		local archetype_id = cache[i]
+		if records[archetype_id] then
+			n += 1
+			cache[n] = archetype_id
+		end
+	end
+	for i = n + 1, last do
+		cache[i] = nil
+	end
+end
 
 local function archetype_destroy(world: world, archetype: archetype)
 	if archetype == world.ROOT_ARCHETYPE then
@@ -1809,6 +1826,7 @@ local function archetype_destroy(world: world, archetype: archetype)
 	local archetype_index = world.archetype_index
 	archetype_index[archetype.type] = nil :: any
 	local columns_map = archetype.columns_map
+	local observers: { [i53]: { observer } }? = world.observable[EcsOnArchetypeDelete] :: any
 
 	for id in columns_map do
 		local idr = component_index[id]
@@ -1825,8 +1843,13 @@ local function archetype_destroy(world: world, archetype: archetype)
 					wildcard.wildcard_pairs[id] = nil
 				end
 			end
+		elseif #idr.cache > 2 * size + 16 and not bit32.btest(idr.flags, ECS_ID_MARKED_FOR_DELETE) then
+			-- NOTE: Every archetype that holds a pair is destroyed along with its target, and uncached queries walk whatever is left of them in the cache.
+			-- Compacting only when most of it is stale costs O(1) per destroyed archetype on average. world_delete walks the caches of the records it has
+			-- marked, so those stay as they are.
+			id_record_compact(idr)
 		end
-		local observer_list = find_observers(world, EcsOnArchetypeDelete, id)
+		local observer_list = observers and observers[id]
 		if not observer_list then
 			continue
 		end
@@ -7807,24 +7830,8 @@ local function world_new(DEBUG: boolean?)
 		end
 
 		for _, idr in component_index do
-			local cache = idr.cache
-			local last = #cache
-			if last == idr.size then
-				continue
-			end
-			local n = 0
-			if idr.size ~= 0 then
-				local records = idr.records
-				for i = 1, last do
-					local archetype_id = cache[i]
-					if records[archetype_id] then
-						n += 1
-						cache[n] = archetype_id
-					end
-				end
-			end
-			for i = n + 1, last do
-				cache[i] = nil
+			if #idr.cache ~= idr.size then
+				id_record_compact(idr)
 			end
 		end
 
