@@ -356,6 +356,127 @@ TEST("repeated entity cached query", function()
 	CHECK(query:iter()() == e2) -- Fails
 end)
 
+TEST("cached query archetypes", function()
+	-- Every entity has a tag of its own, so deleting tags[i] destroys the archetype of entities[i] and moves it to the one without a tag.
+	local function setup(dont_fragment: boolean)
+		local world = jecs.world()
+		local A = world:component()
+		local B = world:component()
+		if dont_fragment then
+			world:add(B, jecs.DontFragment)
+		end
+
+		local entities = {}
+		local tags = {}
+		for i = 1, 5 do
+			local e = world:entity()
+			world:set(e, A, i)
+			world:set(e, B, i)
+			tags[i] = world:entity()
+			world:add(e, tags[i])
+			entities[i] = e
+		end
+
+		return world, world:query(A, B):cached(), entities, tags
+	end
+
+	local function check_list(world: any, q: any)
+		local archetypes = q:archetypes()
+		local expected = q:archetypes(true)
+		local count = 0
+		for _ in q.archetypes_map do
+			count += 1
+		end
+
+		CHECK(#archetypes == #expected)
+		CHECK(count == #archetypes)
+		for i, archetype in archetypes do
+			CHECK(q.archetypes_map[archetype.id] == i)
+			CHECK(world.archetypes[archetype.id] == archetype)
+			CHECK(table.find(expected, archetype))
+		end
+	end
+
+	for _, dont_fragment in { false, true } do
+		local suffix = if dont_fragment then " (DontFragment)" else ""
+
+		do CASE("destroying an archetype while iterating neither skips nor repeats the others" .. suffix)
+			for stop = 1, 5 do
+				for destroyed = 1, 5 do
+					local world, q, entities, tags = setup(dont_fragment)
+					local seen = {}
+					local count = 0
+					for e in q do
+						seen[e] = (seen[e] or 0) + 1
+						count += 1
+						if count == stop then
+							world:delete(tags[destroyed])
+						end
+					end
+
+					local ok = true
+					for i, e in entities do
+						if i ~= destroyed and seen[e] ~= 1 then
+							ok = false
+						end
+					end
+					CHECK(ok)
+					check_list(world, q)
+				end
+			end
+		end
+
+		do CASE("forgets every archetype that is destroyed" .. suffix)
+			local world, q, _, tags = setup(dont_fragment)
+			for i = 1, 5 do
+				world:delete(tags[i])
+				check_list(world, q)
+			end
+			CHECK(#q:archetypes() == 1)
+		end
+
+		do CASE("sorting does not lose track of the archetypes" .. suffix)
+			local world, q, entities, tags = setup(dont_fragment)
+			q:sort(function(a, b)
+				return a.id > b.id
+			end)
+			check_list(world, q)
+
+			for i = 1, 5 do
+				world:delete(tags[i])
+				check_list(world, q)
+
+				local count = 0
+				for _ in q do
+					count += 1
+				end
+				CHECK(count == #entities)
+			end
+		end
+
+		do CASE("keeps up with new archetypes after archetypes(true)" .. suffix)
+			local world, q, entities = setup(dont_fragment)
+			local archetypes = q:archetypes()
+			CHECK(q:archetypes(true) ~= archetypes)
+			CHECK(q:archetypes() == archetypes)
+
+			world:add(entities[1], world:entity())
+			check_list(world, q)
+		end
+	end
+
+	do CASE "nested iterations of a query with DontFragment terms are independent"
+		local _, q = setup(true)
+		local count = 0
+		for _ in q do
+			for _ in q do
+				count += 1
+			end
+		end
+		CHECK(count == 25)
+	end
+end)
+
 TEST("repeated pairs", function()
 	local pair = jecs.pair
 	local world = jecs.world()

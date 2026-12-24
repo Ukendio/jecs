@@ -136,9 +136,15 @@ export type QueryInner = {
 	df_union_without: { i53 }?,
 }
 
+-- The position of an iterator in the archetypes of its query. It is a table so that a cached query can correct it when an archetype is destroyed.
+type iteration = {
+	cursor: number,
+}
+
 type query = {
 	compatible_archetypes: { archetype },
 	archetypes_map: { [number]: number }?,
+	iteration: iteration,
 	ids: { i53 },
 	filter_with: { i53 },
 	filter_without: { i53 },
@@ -1947,7 +1953,10 @@ local function query_archetypes(query: query, override: boolean?)
 
 		local idr_size = if idr then idr.size else 0
 		compatible_archetypes = table.create(idr_size) :: { archetype }
-		query.compatible_archetypes = compatible_archetypes
+		-- A cached query keeps the list that its observers maintain, so override only returns a snapshot there.
+		if not query.archetypes_map then
+			query.compatible_archetypes = compatible_archetypes
+		end
 
 		if idr == nil then
 			if df_with and not has_recordless then
@@ -2099,6 +2108,12 @@ type queryop = {
 	pa: archetype?,
 	pc: Column?,
 }
+
+local function iteration_next(iteration: iteration, archetypes: { archetype }): archetype
+	local cursor = iteration.cursor + 1
+	iteration.cursor = cursor
+	return archetypes[cursor]
+end
 
 local function query_iter_df_plan(query: query): () -> (i53, ...any)
 	local world = query.world
@@ -2323,7 +2338,7 @@ local function query_iter_df_plan(query: query): () -> (i53, ...any)
 	local arc0: archetype?     = nil
 	local ent0: { i53 }? 	  = nil
 	local row0 				= 0
-	local cur1 				= 0
+	local iteration			= { cursor = 0 }
 	local row1 				= 0
 	local ent1 				= NULL_ARRAY :: { i53 }
 	local cm1  				= NULL_ARRAY :: { [i53]: Column }
@@ -2337,6 +2352,8 @@ local function query_iter_df_plan(query: query): () -> (i53, ...any)
 	local src3 				= 0
 	local rp 				= 1
 	local ip 				= 1
+
+	query.iteration = iteration
 
 	local function it(): any
 		while true do
@@ -2372,8 +2389,7 @@ local function query_iter_df_plan(query: query): () -> (i53, ...any)
 						ok = true
 						break
 					end
-					cur1 += 1
-					local a = compatible[cur1]
+					local a = iteration_next(iteration, compatible)
 					if a == nil then
 						break
 					end
@@ -4143,8 +4159,9 @@ local function query_iter_df_init(query: query): () -> (i53, ...any)
 	end
 
 	local archetypes = query.compatible_archetypes
-	local last_archetype = 1
 	local archetype = archetypes[1]
+	local iteration = { cursor = 1 }
+	query.iteration = iteration
 	local entities: { i53 } = if archetype then archetype.entities else NULL_ARRAY :: any
 	local i = #entities
 	local columns_map: { [i53]: Column }? = if archetype then archetype.columns_map else nil
@@ -4164,8 +4181,7 @@ local function query_iter_df_init(query: query): () -> (i53, ...any)
 					i = row - 1
 					return e, col[row], sdf_values[idx]
 				end
-				last_archetype += 1
-				archetype = archetypes[last_archetype]
+				archetype = iteration_next(iteration, archetypes)
 				if not archetype then
 					return nil
 				end
@@ -4238,8 +4254,7 @@ local function query_iter_df_init(query: query): () -> (i53, ...any)
 						return e, col1[row], v2, v3
 					end
 
-					last_archetype += 1
-					archetype = archetypes[last_archetype]
+					archetype = iteration_next(iteration, archetypes)
 
 					if not archetype then
 						return nil
@@ -4314,8 +4329,7 @@ local function query_iter_df_init(query: query): () -> (i53, ...any)
 					return e, col1[row], v2, v3, v4
 				end
 
-				last_archetype += 1
-				archetype = archetypes[last_archetype]
+				archetype = iteration_next(iteration, archetypes)
 				if not archetype then
 					return nil
 				end
@@ -4377,8 +4391,7 @@ local function query_iter_df_init(query: query): () -> (i53, ...any)
 					return e, unpack(output, 1, n_ids)
 				end
 
-				last_archetype += 1
-				archetype = archetypes[last_archetype]
+				archetype = iteration_next(iteration, archetypes)
 				if not archetype then
 					return nil
 				end
@@ -4676,8 +4689,7 @@ local function query_iter_df_init(query: query): () -> (i53, ...any)
 					end
 					return e, v1, v2, v3, v4, v5, v6, v7, v8, unpack(output, 1, n_ids - 8)
 				end
-				last_archetype += 1
-				archetype = archetypes[last_archetype]
+				archetype = iteration_next(iteration, archetypes)
 				if not archetype then
 					return nil
 				end
@@ -4810,8 +4822,7 @@ local function query_iter_df_init(query: query): () -> (i53, ...any)
 				return e, output[1], output[2], output[3], output[4]
 			end
 
-			last_archetype += 1
-			archetype = archetypes[last_archetype]
+			archetype = iteration_next(iteration, archetypes)
 
 			if not archetype then
 				return nil
@@ -5353,9 +5364,44 @@ local function query_iter(query): () -> (number, ...any)
 end
 
 local function query_sort(query: query, cmp: (archetype, archetype) -> boolean)
-	local compatible_archetypes = query_archetypes(query)
+	local compatible_archetypes = query_archetypes(query) :: { archetype }
 	table.sort(compatible_archetypes, cmp)
+
+	local archetypes_map = query.archetypes_map
+	if archetypes_map then
+		for i, archetype in compatible_archetypes do
+			archetypes_map[archetype.id] = i
+		end
+	end
+
 	return query
+end
+
+-- NOTE: Every parent has archetypes of its own, so with many of them alive a cached query holds thousands and hears about each one that is destroyed.
+-- Shifting the list is too slow for that, so the last archetype fills the hole. The catch is an iteration in progress, where everything before the cursor
+-- has been visited and everything after it has not. If the last archetype filled a hole before the cursor it would be skipped. So in that case the
+-- archetype under the cursor fills the hole, the last one goes where that was, and the cursor steps back to visit it next. Returns the new cursor.
+local function query_cache_remove(archetypes: { archetype }, archetypes_map: { [number]: number }, archetype: archetype, cursor: number): number
+	local last = #archetypes
+	local hole = archetypes_map[archetype.id]
+
+	if hole < cursor and cursor <= last then
+		local current = archetypes[cursor]
+		archetypes[hole] = current
+		archetypes_map[current.id] = hole
+		hole = cursor
+	end
+
+	if hole ~= last then
+		local moved = archetypes[last]
+		archetypes[hole] = moved
+		archetypes_map[moved.id] = hole
+	end
+
+	archetypes[last] = nil
+	archetypes_map[archetype.id] = nil
+
+	return if hole == cursor then cursor - 1 else cursor
 end
 
 local function query_cached_df(query: query)
@@ -5377,6 +5423,7 @@ local function query_cached_df(query: query)
 	local archetypes = query.compatible_archetypes
 	local archetypes_map = {}
 	query.archetypes_map = archetypes_map
+	query.iteration = { cursor = 0 }
 	for j, arche in archetypes do
 		archetypes_map[arche.id] = j
 	end
@@ -5411,16 +5458,8 @@ local function query_cached_df(query: query)
 	end
 
 	local function on_delete_callback(archetype: archetype)
-		local n = #archetypes
-		local lastarchetype = archetypes[n]
-		local archetypeid = archetype.id
-		local i = archetypes_map[archetypeid]
-
-		archetypes[i] = lastarchetype
-		archetypes[n] = nil
-
-		archetypes_map[archetypeid] = nil
-		archetypes_map[lastarchetype.id] = i
+		local iteration = query.iteration
+		iteration.cursor = query_cache_remove(archetypes, archetypes_map, archetype, iteration.cursor)
 	end
 
 	local observer_for_create = { query = query, callback = on_create_callback }
@@ -5586,15 +5625,7 @@ local function query_cached(query: query)
 	end
 
 	local function on_delete_callback(archetype)
-		local i = archetypes_map[archetype.id]
-		archetypes_map[archetype.id] = nil
-		table.remove(archetypes, i)
-		for j = i, #archetypes do
-			archetypes_map[archetypes[j].id] = j
-		end
-		if i <= last_archetype_u then
-			last_archetype_u -= 1
-		end
+		last_archetype_u = query_cache_remove(archetypes :: any, archetypes_map, archetype :: any, last_archetype_u)
 	end
 
 	local observer_for_create = { query = query, callback = on_create_callback } :: Observer
