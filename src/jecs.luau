@@ -1036,10 +1036,13 @@ local function pool_reset(pool: pool)
 			buffer.writeu32(map, ECS_ENTITY_T_LO(buffer.readf64(entities, i * 8)) * 4, 0)
 		end
 	end
+	buffer.fill(pool.entities, 0, 0, n * 8)
 	table.clear(pool.values)
 	pool.size = 0
 end
 
+-- NOTE: Iterators walk a pool from its last entry down. When a loop deletes several entities at once, such as by deleting a parent, they can end up above
+-- the size of the pool. Every slot that opens up is zeroed so that they can skip it, which is cheaper than looking up the size for every entity.
 local function pool_remove(pool: pool, idx: number, e: i53)
 	local map = pool.map
 	local entities = pool.entities
@@ -1052,6 +1055,7 @@ local function pool_remove(pool: pool, idx: number, e: i53)
 		values[idx] = values[n]
 	end
 	buffer.writeu32(map, (ECS_ENTITY_T_LO(e)) * 4, 0)
+	buffer.writef64(entities, (n - 1) * 8, 0)
 	values[n] = nil
 	pool.size = n - 1
 end
@@ -1068,14 +1072,15 @@ local function pool_erase(pool: pool, e: i53)
 	end
 	local n = pool.size
 	local values = pool.values
+	local entities = pool.entities
 	if idx ~= n then
-		local entities = pool.entities
 		local last = buffer.readf64(entities, (n - 1) * 8)
 		buffer.writef64(entities, (idx - 1) * 8, last)
 		buffer.writeu32(map, ECS_ENTITY_T_LO(last) * 4, idx)
 		values[idx] = values[n]
 	end
 	values[n] = nil
+	buffer.writef64(entities, (n - 1) * 8, 0)
 	buffer.writeu32(map, key * 4, 0)
 	pool.size = n - 1
 end
@@ -2351,6 +2356,9 @@ local function query_iter_df_plan(query: query): () -> (i53, ...any)
 					local j2 = i2 - 1
 					row2 = j2
 					e = buffer.readf64(ent2 :: buffer, j2 * 8)
+					if e == 0 then
+						continue
+					end
 					key = ECS_ENTITY_T_LO(e)
 					local k = op.k
 					if k ~= 0 then
@@ -2363,11 +2371,15 @@ local function query_iter_df_plan(query: query): () -> (i53, ...any)
 				ok = false
 				while true do
 					if row1 > 0 then
-						e = ent1[row1]
-						key = ECS_ENTITY_T_LO(e)
+						local e1 = ent1[row1]
 						row = row1
-						cm = cm1
 						row1 -= 1
+						if not e1 then
+							continue
+						end
+						e = e1
+						key = ECS_ENTITY_T_LO(e)
+						cm = cm1
 						rp = ip
 						ok = true
 						break
@@ -2391,6 +2403,9 @@ local function query_iter_df_plan(query: query): () -> (i53, ...any)
 						local j2 = i2 - 1
 						row3 = j2
 						e = buffer.readf64(ent3 :: buffer, j2 * 8)
+						if e == 0 then
+							continue
+						end
 						key = ECS_ENTITY_T_LO(e)
 						local k = op.k
 						if k ~= 0 then
@@ -2696,13 +2711,21 @@ local function query_iter_df_init(query: query): () -> (i53, ...any)
 		if check_pools == nil and without_pools == nil and frag_without == nil then
 			if single_df_pool == src_pool and n_ids == 1 then
 				local function it(): any
-					local i = n
-					if i < 1 then
-						return nil
+					for i = n, 1, -1 do
+						local j = i - 1
+						local e = buffer.readf64(src_entities, j * 8)
+						if e == 0 then
+							continue
+						end
+
+						n = j
+
+						return e, src_values[i]
 					end
-					local j = i - 1
-					n = j
-					return buffer.readf64(src_entities, j * 8), src_values[i]
+
+					n = 0
+
+					return nil
 				end
 
 				query.next = it
@@ -2720,6 +2743,9 @@ local function query_iter_df_init(query: query): () -> (i53, ...any)
 						for i = n, 1, -1 do
 							local j = i - 1
 							local e = buffer.readf64(src_entities, j * 8)
+							if e == 0 then
+								continue
+							end
 							local key = ECS_ENTITY_T_LO(e)
 							local idx = if key > other_max then 0 else buffer.readu32(other_map, key * 4)
 							if idx == 0 then
@@ -2750,6 +2776,9 @@ local function query_iter_df_init(query: query): () -> (i53, ...any)
 					for i = n, 1, -1 do
 						local j = i - 1
 						local e = buffer.readf64(src_entities, j * 8)
+						if e == 0 then
+							continue
+						end
 						local key = ECS_ENTITY_T_LO(e)
 						local idx = if key > other_max then 0 else buffer.readu32(other_map, key * 4)
 						if idx == 0 then
@@ -2782,6 +2811,9 @@ local function query_iter_df_init(query: query): () -> (i53, ...any)
 						for i = n, 1, -1 do
 							local j = i - 1
 							local e = buffer.readf64(src_entities, j * 8)
+							if e == 0 then
+								continue
+							end
 							local key = ECS_ENTITY_T_LO(e)
 							local idx2 = if key > max2 then 0 else buffer.readu32(map2, key * 4)
 							if idx2 == 0 then
@@ -2818,6 +2850,9 @@ local function query_iter_df_init(query: query): () -> (i53, ...any)
 					for i = n, 1, -1 do
 						local j = i - 1
 						local e = buffer.readf64(src_entities, j * 8)
+						if e == 0 then
+							continue
+						end
 						local key = ECS_ENTITY_T_LO(e)
 						local idx2 = if key > max2 then 0 else buffer.readu32(map2, key * 4)
 						if idx2 == 0 then
@@ -2863,6 +2898,9 @@ local function query_iter_df_init(query: query): () -> (i53, ...any)
 						for i = n, 1, -1 do
 							local j = i - 1
 							local e = buffer.readf64(src_entities, j * 8)
+							if e == 0 then
+								continue
+							end
 							local key = ECS_ENTITY_T_LO(e)
 							local idx2 = if key > max2 then 0 else buffer.readu32(map2, key * 4)
 							if idx2 == 0 then
@@ -2907,6 +2945,9 @@ local function query_iter_df_init(query: query): () -> (i53, ...any)
 					for i = n, 1, -1 do
 						local j = i - 1
 						local e = buffer.readf64(src_entities, j * 8)
+						if e == 0 then
+							continue
+						end
 						local key = ECS_ENTITY_T_LO(e)
 						local idx2 = if key > max2 then 0 else buffer.readu32(map2, key * 4)
 						if idx2 == 0 then
@@ -3007,6 +3048,9 @@ local function query_iter_df_init(query: query): () -> (i53, ...any)
 				for i = n, 1, -1 do
 					local i0 = i - 1
 					local e = buffer.readf64(src_entities, i0 * 8)
+					if e == 0 then
+						continue
+					end
 					local key = ECS_ENTITY_T_LO(e)
 
 					local v1, v2, v3, v4, v5, v6, v7, v8
@@ -3239,6 +3283,9 @@ local function query_iter_df_init(query: query): () -> (i53, ...any)
 			for i = n, 1, -1 do
 				local i0 = i - 1
 				local e = buffer.readf64(src_entities, i0 * 8)
+				if e == 0 then
+					continue
+				end
 				local key = ECS_ENTITY_T_LO(e)
 
 				local ok = true
@@ -3404,6 +3451,9 @@ local function query_iter_df_init(query: query): () -> (i53, ...any)
 				for j = n, 1, -1 do
 					local j0 = j - 1
 					local e = buffer.readf64(src_entities, j0 * 8)
+					if e == 0 then
+						continue
+					end
 					local row = prev_row - 1
 					local pe = prev_ents
 					if pe ~= nil and row >= 1 and pe[row] == e then
@@ -3469,6 +3519,9 @@ local function query_iter_df_init(query: query): () -> (i53, ...any)
 					for j = n, 1, -1 do
 						local j0 = j - 1
 						local e = buffer.readf64(src_entities, j0 * 8)
+						if e == 0 then
+							continue
+						end
 						local key = ECS_ENTITY_T_LO(e)
 						local v2, v3
 						if map2 then
@@ -3548,6 +3601,9 @@ local function query_iter_df_init(query: query): () -> (i53, ...any)
 				for j = n, 1, -1 do
 					local j0 = j - 1
 					local e = buffer.readf64(src_entities, j0 * 8)
+					if e == 0 then
+						continue
+					end
 					local key = ECS_ENTITY_T_LO(e)
 					local v2, v3, v4
 					if map2 then
@@ -3714,6 +3770,9 @@ local function query_iter_df_init(query: query): () -> (i53, ...any)
 				for j = n, 1, -1 do
 					local j0 = j - 1
 					local e = buffer.readf64(src_entities, j0 * 8)
+					if e == 0 then
+						continue
+					end
 					local key = ECS_ENTITY_T_LO(e)
 					local v2, v3, v4, v5, v6, v7, v8
 					if kind2 == 1 then
@@ -4008,6 +4067,9 @@ local function query_iter_df_init(query: query): () -> (i53, ...any)
 			for j = n, 1, -1 do
 				local j0 = j - 1
 				local e = buffer.readf64(src_entities, j0 * 8)
+				if e == 0 then
+					continue
+				end
 				local key = ECS_ENTITY_T_LO(e)
 				local ok = true
 				for x = 1, n_other_ks do
@@ -4156,6 +4218,9 @@ local function query_iter_df_init(query: query): () -> (i53, ...any)
 			while archetype do
 				for row = i, 1, -1 do
 					local e = entities[row]
+					if not e then
+						continue
+					end
 					local key = ECS_ENTITY_T_LO(e)
 					local idx = if key > sdf_max then 0 else buffer.readu32(sdf_map, key * 4)
 					if idx == 0 then
@@ -4212,6 +4277,9 @@ local function query_iter_df_init(query: query): () -> (i53, ...any)
 				while archetype do
 					for row = i, 1, -1 do
 						local e = entities[row]
+						if not e then
+							continue
+						end
 						local key = ECS_ENTITY_T_LO(e)
 						local v2, v3
 						if map2 then
@@ -4279,6 +4347,9 @@ local function query_iter_df_init(query: query): () -> (i53, ...any)
 			while archetype do
 				for row = i, 1, -1 do
 					local e = entities[row]
+					if not e then
+						continue
+					end
 					local key = ECS_ENTITY_T_LO(e)
 					local v2, v3, v4
 					if map2 then
@@ -4356,6 +4427,9 @@ local function query_iter_df_init(query: query): () -> (i53, ...any)
 			while archetype do
 				for row = i, 1, -1 do
 					local e = entities[row]
+					if not e then
+						continue
+					end
 					local key = ECS_ENTITY_T_LO(e)
 					if key <= swo_max and buffer.readu32(swo_map, key * 4) ~= 0 then
 						continue
@@ -4507,6 +4581,9 @@ local function query_iter_df_init(query: query): () -> (i53, ...any)
 			while archetype do
 				for row = i, 1, -1 do
 					local e = entities[row]
+					if not e then
+						continue
+					end
 					local key = ECS_ENTITY_T_LO(e)
 					local v1, v2, v3, v4, v5, v6, v7, v8
 					if kind1 == 1 then
@@ -4743,6 +4820,9 @@ local function query_iter_df_init(query: query): () -> (i53, ...any)
 		while archetype do
 			for row = i, 1, -1 do
 				local e = entities[row]
+				if not e then
+					continue
+				end
 				local key = ECS_ENTITY_T_LO(e)
 				local ok = true
 				for x = 1, n_df_ks do
@@ -6214,13 +6294,20 @@ local function world_each(world: world, id: i53): () -> i53
 		local n = sparse.size
 
 		return function(): i53
-			local i = n - 1
-			n = i
-			if i < 0 then
-				return nil :: any
+			for i = n - 1, 0, -1 do
+				local e = buffer.readf64(entities, i * 8)
+				if e == 0 then
+					continue
+				end
+
+				n = i
+
+				return e
 			end
 
-			return buffer.readf64(entities, i * 8) :: any
+			n = 0
+
+			return nil :: any
 		end
 	end
 

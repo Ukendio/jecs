@@ -2914,6 +2914,115 @@ TEST("world:query()", function()
 	end
 end)
 
+TEST("deleting parents while iterating DontFragment storage", function()
+	-- Deleting a parent also deletes its other children, so the storage can end up shorter than where the iterator is at.
+	local world = jecs.world()
+	local A = world:component()
+	local D = {}
+	for i = 1, 5 do
+		D[i] = world:component()
+		world:add(D[i], jecs.DontFragment)
+	end
+	local Excluded = world:component()
+	world:add(Excluded, jecs.DontFragment)
+
+	local Fragmenting = world:entity()
+	local R = world:entity()
+	world:add(R, jecs.DontFragment)
+	local T = world:entity()
+	local U = world:entity()
+
+	-- D[1] has one more entity than the others, so queries that start with it are driven by one of the later terms.
+	local other = world:entity()
+	world:set(other, D[1], 0)
+	world:set(other, Excluded, 0)
+
+	local function spawn()
+		for i = 1, 2 do
+			local parent = world:entity()
+			for j = 1, 4 do
+				local child = world:entity()
+				world:set(child, A, j)
+				for _, id in D do
+					world:set(child, id, j)
+				end
+				world:add(child, pair(Fragmenting, T))
+				world:add(child, pair(R, T))
+				world:add(child, pair(R, U))
+				world:add(child, pair(ChildOf, parent))
+			end
+		end
+	end
+
+	local function check(iterator: any)
+		local visited = 0
+		for e in iterator do
+			CHECK(world:contains(e))
+			local parent = world:parent(e)
+			if parent then
+				visited += 1
+				world:delete(parent)
+			end
+		end
+		CHECK(visited == 2)
+	end
+
+	local function check_queries(queries: { any })
+		for _, query in queries do
+			spawn()
+			check(query)
+		end
+	end
+
+	do CASE "only DontFragment terms"
+		check_queries({
+			world:query(D[1]),
+			world:query(D[1], D[2]),
+			world:query(D[2], D[1]),
+			world:query(D[1], D[2], D[3]),
+			world:query(D[2], D[1], D[3]),
+			world:query(D[1], D[2], D[3], D[4]),
+			world:query(D[2], D[1], D[3], D[4]),
+			world:query(D[1], D[2], D[3], D[4], D[5]),
+			world:query(pair(R, __)),
+		})
+	end
+
+	do CASE "driven by a DontFragment term"
+		check_queries({
+			world:query(D[1], A),
+			world:query(D[1], D[2], A),
+			world:query(D[1], D[2], D[3], A),
+			world:query(D[1]):with(pair(Fragmenting, __)),
+			world:query(D[1], D[2], D[3], D[4], D[5]):with(pair(Fragmenting, __)),
+		})
+	end
+
+	do CASE "driven by archetypes"
+		check_queries({
+			world:query(A, D[1]),
+			world:query(A, D[1], D[2]),
+			world:query(A, D[1], D[2], D[3]),
+			world:query(A, D[1], D[2], D[3], D[4]),
+			world:query(A, D[1]):without(Excluded),
+			world:query(A):without(Excluded),
+		})
+	end
+
+	do CASE "wildcard relations"
+		check_queries({
+			world:query(pair(__, T)),
+			world:query(pair(__, U)),
+			world:query(D[1], pair(__, T)),
+		})
+	end
+
+	do CASE "world:each()"
+		spawn()
+		check(world:each(D[1]))
+	end
+end)
+
 TEST("world:remove()", function()
 	do
 		CASE("should allow remove a component that doesn't exist on entity")
