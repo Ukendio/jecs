@@ -11,7 +11,9 @@ type ArchetypeId = number
 
 type Column = { any }
 
-type Map<K, V> = { [K]: V }
+-- Write map types out as { [K]: V } instead of using a generic alias. The compiler
+-- can't resolve the V of an alias and assumes userdata, so native code fails its
+-- type check on every indexed value and falls back to the interpreter.
 
 export type Archetype = {
 	id: number,
@@ -194,7 +196,7 @@ type componentrecord = {
 	cache: { number },
 
 	sparse: pool?,
-	dont_fragment_pairs: Map<i53, componentrecord>?,
+	dont_fragment_pairs: { [i53]: componentrecord }?,
 
 	on_add: ((entity: i53, id: i53, value: any, oldarchetype: archetype) -> ())?,
 	on_change: ((entity: i53, id: i53, value: any, oldarchetype: archetype) -> ())?,
@@ -210,9 +212,9 @@ type record = {
 	cr: boolean?,
 }
 type entityindex = {
-	dense_array: Map<number, i53>,
+	dense_array: { [number]: i53 },
 	dense_count: number,
-	sparse_array: Map<i24, record>,
+	sparse_array: { [i24]: record },
 	alive_count: number,
 	max_id: number,
 	range_begin: number?,
@@ -221,21 +223,21 @@ type entityindex = {
 type world = {
 	debug: boolean?,
 	magic: number,
-	archetype_edges: Map<i53, Map<i53, archetype>>,
-	exclusive_back_edges: Map<i53, Map<i53, i53>>,
+	archetype_edges: { [i53]: { [i53]: archetype } },
+	exclusive_back_edges: { [i53]: { [i53]: i53 } },
 	archetype_index: { [string]: archetype },
 	archetypes: { [i53]: archetype },
-	component_index: Map<i53, componentrecord>,
+	component_index: { [i53]: componentrecord },
 	entity_index: entityindex,
 	ROOT_ARCHETYPE: archetype,
 
 	df_enabled: boolean,
-	df_records: Map<i53, componentrecord>,
+	df_records: { [i53]: componentrecord },
 
 	max_component_id: number,
 	max_archetype_id: number,
 
-	observable: Map<i53, Map<i53, { Observer }>>,
+	observable: { [i53]: { [i53]: { Observer } } },
 
 	range: (self: world, range_begin: number, range_end: number?) -> (),
 	entity: (self: world, id: i53?) -> i53,
@@ -262,8 +264,8 @@ type world = {
 }
 
 export type World = {
-	archetype_edges: Map<number, Map<Entity, Archetype>>,
-	exclusive_back_edges: Map<number, Map<number, Entity>>,
+	archetype_edges: { [number]: { [Entity]: Archetype } },
+	exclusive_back_edges: { [number]: { [number]: Entity } },
 	archetype_index: { [string]: Archetype },
 	archetypes: Archetypes,
 	component_index: ComponentIndex,
@@ -273,7 +275,7 @@ export type World = {
 	max_component_id: number,
 	max_archetype_id: number,
 
-	observable: Map<Component, Map<Component, { Observer }>>,
+	observable: { [Component]: { [Component]: { Observer } } },
 
 	debug: boolean?,
 	magic: number?,
@@ -391,13 +393,13 @@ export type ComponentRecord = {
 	on_change: (<T>(entity: Entity, id: Entity<T>, value: T, oldArchetype: Archetype) -> ())?,
 	on_remove: ((entity: Entity, id: Entity, delete: boolean?) -> ())?,
 }
-export type ComponentIndex = Map<Component, ComponentRecord>
+export type ComponentIndex = { [Component]: ComponentRecord }
 export type Archetypes = { [i24]: Archetype }
 
 export type EntityIndex = {
-	dense_array: Map<number, Entity>,
+	dense_array: { [number]: Entity },
 	dense_count: number,
-	sparse_array: Map<i24, Record>,
+	sparse_array: { [i24]: Record },
 	alive_count: number,
 	max_id: number,
 	range_begin: number?,
@@ -483,7 +485,7 @@ local function ECS_ASSERT_VALID_VERSION(world: world)
 	error(string.format(ECS_INTERNAL_ERROR_MULTIPLE_JECS_VERSIONS, expected, actual))
 end
 
-local ecs_metadata: Map<i53, Map<i53, any>> = {}
+local ecs_metadata: { [i53]: { [i53]: any } } = {}
 local ecs_max_component_id = 0
 local ecs_max_tag_id = EcsRest
 
@@ -503,7 +505,7 @@ end
 local function ECS_META(id: i53, ty: i53, value: any?)
 	local bundle = ecs_metadata[id]
 	if bundle == nil then
-		bundle = {} :: Map<i53, any>
+		bundle = {} :: { [i53]: any }
 		ecs_metadata[id] = bundle
 	end
 	bundle[ty] = if value == nil then NULL else value
@@ -1080,7 +1082,7 @@ local function pool_erase(pool: pool, e: i53)
 	pool.size = n - 1
 end
 
-local function id_record_create(world: world, component_index: Map<i53, componentrecord>, id: i53): componentrecord
+local function id_record_create(world: world, component_index: { [i53]: componentrecord }, id: i53): componentrecord
 	local entity_index = world.entity_index
 	local flags = ECS_ID_MASK
 	local relation = id
@@ -1563,7 +1565,7 @@ local function archetype_create(world: world, id_types: { i53 }, ty, prev: i53?)
 
 	world.archetype_index[ty] = archetype
 	world.archetypes[archetype_id] = archetype
-	world.archetype_edges[archetype_id] = {} :: Map<i53, archetype>
+	world.archetype_edges[archetype_id] = {} :: { [i53]: archetype }
 
 	for id in archetype.columns_map do
 		local observer_list = find_observers(world, EcsOnArchetypeCreate, id)
@@ -1664,7 +1666,7 @@ local function find_archetype_without(world: world, node: archetype, id: i53): a
 end
 
 
-local function create_edge_for_remove(world: world, node: archetype, edge: Map<i53, archetype>, id: i53): archetype
+local function create_edge_for_remove(world: world, node: archetype, edge: { [i53]: archetype }, id: i53): archetype
 	local to = find_archetype_without(world, node, id)
 	local edges = world.archetype_edges
 	local archetype_id = node.id
@@ -5559,7 +5561,7 @@ local function query_cached(query: query)
 	local observable = world.observable
 	local on_create_action = observable[EcsOnArchetypeCreate]
 	if not on_create_action then
-		on_create_action = {} :: Map<i53, { Observer }>
+		on_create_action = {} :: { [i53]: { Observer } }
 		observable[EcsOnArchetypeCreate] = on_create_action
 	end
 	local query_cache_on_create: { Observer } = on_create_action[first]
@@ -5570,7 +5572,7 @@ local function query_cached(query: query)
 
 	local on_delete_action = observable[EcsOnArchetypeDelete::any]
 	if not on_delete_action then
-		on_delete_action = {} :: Map<i53, { Observer }>
+		on_delete_action = {} :: { [i53]: { Observer } }
 		observable[EcsOnArchetypeDelete] = on_delete_action
 	end
 	local query_cache_on_delete: { Observer } = on_delete_action[first]
@@ -6464,10 +6466,10 @@ local function world_new(DEBUG: boolean?)
 		max_id = 0,
 	}
 
-	local component_index = table.create(EcsRest) :: Map<i53, componentrecord>
+	local component_index = table.create(EcsRest) :: { [i53]: componentrecord }
 
 	local archetype_index = {} :: { [string]: archetype }
-	local archetypes = {} :: Map<i53, archetype>
+	local archetypes = {} :: { [i53]: archetype }
 	local archetype_edges = {} :: { [number]: { [i53]: archetype } }
 	local exclusive_back_edges = {} :: { [number]: { [number]: i53 } }
 
@@ -6492,7 +6494,7 @@ local function world_new(DEBUG: boolean?)
 		ROOT_ARCHETYPE = nil :: any,
 
 		df_enabled = false,
-		df_records = {} :: Map<i53, componentrecord>,
+		df_records = {} :: { [i53]: componentrecord },
 
 		archetypes = archetypes,
 		archetype_index = archetype_index,
@@ -7716,7 +7718,7 @@ local function world_new(DEBUG: boolean?)
 	end
 
 	function dont_fragment_delete_target(idr_t: componentrecord)
-		local df_pairs = idr_t.dont_fragment_pairs :: Map<i53, componentrecord>
+		local df_pairs = idr_t.dont_fragment_pairs :: { [i53]: componentrecord }
 		for pair_id, idr_p in df_pairs do
 			local sparse = idr_p.sparse :: pool
 			local n = sparse.size
