@@ -4863,7 +4863,6 @@ local function query_iter_init(query: QueryInner): () -> (number, ...any)
 				last_archetype_u += 1
 				local compatible_archetypes = compatible_archetypes_u
 				local archetype = compatible_archetypes[last_archetype_u]
-				archetype_u = archetype
 
 				if not archetype then
 					return nil
@@ -4938,7 +4937,6 @@ local function query_iter_init(query: QueryInner): () -> (number, ...any)
 				last_archetype_u += 1
 				local compatible_archetypes = compatible_archetypes_u
 				local archetype = compatible_archetypes[last_archetype_u]
-				archetype_u = archetype
 
 				if not archetype then
 					return nil
@@ -4951,7 +4949,6 @@ local function query_iter_init(query: QueryInner): () -> (number, ...any)
 				e = entities[i_u]
 				entities_u = entities
 				local columns_map = archetype.columns_map
-				columns_map_u = columns_map
 				col0 = columns_map[id0]
 				col0_u = col0
 			end
@@ -4972,7 +4969,6 @@ local function query_iter_init(query: QueryInner): () -> (number, ...any)
 				last_archetype_u += 1
 			local compatible_archetypes = compatible_archetypes_u
 			local archetype = compatible_archetypes[last_archetype_u]
-			archetype_u = archetype
 
 			if not archetype then
 					return nil
@@ -4985,7 +4981,6 @@ local function query_iter_init(query: QueryInner): () -> (number, ...any)
 				e = entities[i_u]
 				entities_u = entities
 				local columns_map = archetype.columns_map
-				columns_map_u = columns_map
 				col0 = columns_map[id0]
 				col1 = columns_map[id1]
 				col0_u = col0
@@ -5009,7 +5004,6 @@ local function query_iter_init(query: QueryInner): () -> (number, ...any)
 				last_archetype_u += 1
 				local compatible_archetypes = compatible_archetypes_u
 				local archetype = compatible_archetypes[last_archetype_u]
-				archetype_u = archetype
 
 				if not archetype then
 					return nil
@@ -5022,7 +5016,6 @@ local function query_iter_init(query: QueryInner): () -> (number, ...any)
 				e = entities[i_u]
 				entities_u = entities
 				local columns_map = archetype.columns_map
-				columns_map_u = columns_map
 				col0 = columns_map[id0]
 				col1 = columns_map[id1]
 				col2 = columns_map[id2]
@@ -5049,7 +5042,6 @@ local function query_iter_init(query: QueryInner): () -> (number, ...any)
 				last_archetype_u += 1
 				local compatible_archetypes = compatible_archetypes_u
 				local archetype = compatible_archetypes[last_archetype_u]
-				archetype_u = archetype
 
 				if not archetype then
 					return nil
@@ -5062,7 +5054,6 @@ local function query_iter_init(query: QueryInner): () -> (number, ...any)
 				e = entities[i_u]
 				entities_u = entities
 				local columns_map = archetype.columns_map
-				columns_map_u = columns_map
 				col0 = columns_map[id0]
 				col1 = columns_map[id1]
 				col2 = columns_map[id2]
@@ -5092,7 +5083,6 @@ local function query_iter_init(query: QueryInner): () -> (number, ...any)
 				last_archetype_u += 1
 				local compatible_archetypes = compatible_archetypes_u
 				local archetype = compatible_archetypes[last_archetype_u]
-				archetype_u = archetype
 
 				if not archetype then
 					return nil
@@ -5105,7 +5095,6 @@ local function query_iter_init(query: QueryInner): () -> (number, ...any)
 				e = entities[i_u]
 				entities_u = entities
 				local columns_map = archetype.columns_map
-				columns_map_u = columns_map
 				col0 = columns_map[id0]
 				col1 = columns_map[id1]
 				col2 = columns_map[id2]
@@ -5138,7 +5127,6 @@ local function query_iter_init(query: QueryInner): () -> (number, ...any)
 				last_archetype_u += 1
 				local compatible_archetypes = compatible_archetypes_u
 				local archetype = compatible_archetypes[last_archetype_u]
-				archetype_u = archetype
 
 				if not archetype then
 					return nil
@@ -5151,7 +5139,6 @@ local function query_iter_init(query: QueryInner): () -> (number, ...any)
 				e = entities[i_u]
 				entities_u = entities
 				local columns_map = archetype.columns_map
-				columns_map_u = columns_map
 				col0 = columns_map[id0]
 				col1 = columns_map[id1]
 				col2 = columns_map[id2]
@@ -5187,7 +5174,6 @@ local function query_iter_init(query: QueryInner): () -> (number, ...any)
 				last_archetype_u += 1
 				local compatible_archetypes = compatible_archetypes_u
 				local archetype = compatible_archetypes[last_archetype_u]
-				archetype_u = archetype
 
 				if not archetype then
 					return nil
@@ -5200,7 +5186,6 @@ local function query_iter_init(query: QueryInner): () -> (number, ...any)
 				e = entities[i_u]
 				entities_u = entities
 				local columns_map = archetype.columns_map
-				columns_map_u = columns_map
 				col0 = columns_map[id0]
 				col1 = columns_map[id1]
 				col2 = columns_map[id2]
@@ -5239,7 +5224,6 @@ local function query_iter_init(query: QueryInner): () -> (number, ...any)
 				last_archetype_u += 1
 				local compatible_archetypes = compatible_archetypes_u
 				local archetype = compatible_archetypes[last_archetype_u]
-				archetype_u = archetype
 
 				if not archetype then
 					return nil
@@ -5252,7 +5236,6 @@ local function query_iter_init(query: QueryInner): () -> (number, ...any)
 				e = entities[i_u]
 				entities_u = entities
 				local columns_map = archetype.columns_map
-				columns_map_u = columns_map
 				col0 = columns_map[id0]
 				col1 = columns_map[id1]
 				col2 = columns_map[id2]
@@ -5297,7 +5280,6 @@ local function query_iter_init(query: QueryInner): () -> (number, ...any)
 				last_archetype_u += 1
 				local compatible_archetypes = compatible_archetypes_u
 				local archetype = compatible_archetypes[last_archetype_u]
-				archetype_u = archetype
 
 				if not archetype then
 					return nil
@@ -5606,13 +5588,13 @@ local function query_cached(query: query)
 	local function cached_query_iter()
 		last_archetype_u = 1
 		local compatible_archetypes = compatible_archetypes_u
-		archetype_u = compatible_archetypes[last_archetype_u]
-		if not archetype_u then
+		local archetype = compatible_archetypes[last_archetype_u]
+		if not archetype then
 			return NOOP
 		end
-		entities_u = archetype_u.entities
+		entities_u = archetype.entities
 		i_u = #entities_u
-		columns_map_u = archetype_u.columns_map
+		columns_map_u = archetype.columns_map
 		if not id0 then
 		elseif not id1 then
 			col0_u = columns_map_u[id0]
@@ -5671,7 +5653,6 @@ local function query_cached(query: query)
 				last_archetype_u += 1
 				local compatible_archetypes = compatible_archetypes_u
 				local archetype = compatible_archetypes[last_archetype_u]
-				archetype_u = archetype
 
 				if not archetype then
 					return nil
@@ -5698,7 +5679,6 @@ local function query_cached(query: query)
 				last_archetype_u += 1
 				local compatible_archetypes = compatible_archetypes_u
 				local archetype = compatible_archetypes[last_archetype_u]
-				archetype_u = archetype
 
 				if not archetype then
 					return nil
@@ -5711,7 +5691,6 @@ local function query_cached(query: query)
 				e = entities[i_u]
 				entities_u = entities
 				local columns_map = archetype.columns_map
-				columns_map_u = columns_map
 				col0 = columns_map[id0]
 				col0_u = col0
 			end
@@ -5732,7 +5711,6 @@ local function query_cached(query: query)
 				last_archetype_u += 1
 				local compatible_archetypes = compatible_archetypes_u
 				local archetype = compatible_archetypes[last_archetype_u]
-				archetype_u = archetype
 
 				if not archetype then
 					return nil
@@ -5745,7 +5723,6 @@ local function query_cached(query: query)
 				e = entities[i_u]
 				entities_u = entities
 				local columns_map = archetype.columns_map
-				columns_map_u = columns_map
 				col0 = columns_map[id0]
 				col1 = columns_map[id1]
 				col0_u = col0
@@ -5769,7 +5746,6 @@ local function query_cached(query: query)
 				last_archetype_u += 1
 				local compatible_archetypes = compatible_archetypes_u
 				local archetype = compatible_archetypes[last_archetype_u]
-				archetype_u = archetype
 
 				if not archetype then
 					return nil
@@ -5782,7 +5758,6 @@ local function query_cached(query: query)
 				e = entities[i_u]
 				entities_u = entities
 				local columns_map = archetype.columns_map
-				columns_map_u = columns_map
 				col0 = columns_map[id0]
 				col1 = columns_map[id1]
 				col2 = columns_map[id2]
@@ -5809,7 +5784,6 @@ local function query_cached(query: query)
 				last_archetype_u += 1
 				local compatible_archetypes = compatible_archetypes_u
 				local archetype = compatible_archetypes[last_archetype_u]
-				archetype_u = archetype
 
 				if not archetype then
 					return nil
@@ -5822,7 +5796,6 @@ local function query_cached(query: query)
 				e = entities[i_u]
 				entities_u = entities
 				local columns_map = archetype.columns_map
-				columns_map_u = columns_map
 				col0 = columns_map[id0]
 				col1 = columns_map[id1]
 				col2 = columns_map[id2]
@@ -5852,7 +5825,6 @@ local function query_cached(query: query)
 				last_archetype_u += 1
 				local compatible_archetypes = compatible_archetypes_u
 				local archetype = compatible_archetypes[last_archetype_u]
-				archetype_u = archetype
 
 				if not archetype then
 					return nil
@@ -5865,7 +5837,6 @@ local function query_cached(query: query)
 				e = entities[i_u]
 				entities_u = entities
 				local columns_map = archetype.columns_map
-				columns_map_u = columns_map
 				col0 = columns_map[id0]
 				col1 = columns_map[id1]
 				col2 = columns_map[id2]
@@ -5898,7 +5869,6 @@ local function query_cached(query: query)
 				last_archetype_u += 1
 				local compatible_archetypes = compatible_archetypes_u
 				local archetype = compatible_archetypes[last_archetype_u]
-				archetype_u = archetype
 
 				if not archetype then
 					return nil
@@ -5911,7 +5881,6 @@ local function query_cached(query: query)
 				e = entities[i_u]
 				entities_u = entities
 				local columns_map = archetype.columns_map
-				columns_map_u = columns_map
 				col0 = columns_map[id0]
 				col1 = columns_map[id1]
 				col2 = columns_map[id2]
@@ -5947,7 +5916,6 @@ local function query_cached(query: query)
 				last_archetype_u += 1
 				local compatible_archetypes = compatible_archetypes_u
 				local archetype = compatible_archetypes[last_archetype_u]
-				archetype_u = archetype
 
 				if not archetype then
 					return nil
@@ -5960,7 +5928,6 @@ local function query_cached(query: query)
 				e = entities[i_u]
 				entities_u = entities
 				local columns_map = archetype.columns_map
-				columns_map_u = columns_map
 				col0 = columns_map[id0]
 				col1 = columns_map[id1]
 				col2 = columns_map[id2]
@@ -5999,7 +5966,6 @@ local function query_cached(query: query)
 				last_archetype_u += 1
 				local compatible_archetypes = compatible_archetypes_u
 				local archetype = compatible_archetypes[last_archetype_u]
-				archetype_u = archetype
 
 				if not archetype then
 					return nil
@@ -6012,7 +5978,6 @@ local function query_cached(query: query)
 				e = entities[i_u]
 				entities_u = entities
 				local columns_map = archetype.columns_map
-				columns_map_u = columns_map
 				col0 = columns_map[id0]
 				col1 = columns_map[id1]
 				col2 = columns_map[id2]
@@ -6057,7 +6022,6 @@ local function query_cached(query: query)
 				last_archetype_u += 1
 				local compatible_archetypes = compatible_archetypes_u
 				local archetype = compatible_archetypes[last_archetype_u]
-				archetype_u = archetype
 
 				if not archetype then
 					return nil
@@ -6198,6 +6162,9 @@ local function world_query(world: World, ...)
 		ids = ids,
 		filter_with = ids,
 		world = world,
+		-- Set by the first iteration, so make room for them up front.
+		compatible_archetypes = nil,
+		next = nil,
 	}, Query)
 
 	return q
