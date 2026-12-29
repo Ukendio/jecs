@@ -3504,6 +3504,63 @@ TEST("repro", function()
 	end
 end)
 
+TEST("cleanup preserves cached query order and active iterators", function()
+	local world = jecs.world()
+	local tag = world:entity()
+	local query = world:query(tag):cached()
+	local archetypes = query:archetypes()
+	local ids = {}
+
+	for i = 1, 7 do
+		local entity = world:entity()
+		world:add(entity, world:entity())
+		world:add(entity, tag)
+		ids[i] = entity
+	end
+
+	-- Leave gaps on both sides of the cursor, including the first and last slots.
+	for _, i in { 1, 3, 5, 7 } do
+		world:delete(ids[i])
+	end
+
+	local nextEntity = query:iter()
+	CHECK(nextEntity() == ids[2])
+	CHECK(nextEntity() == ids[4])
+	world:cleanup()
+	CHECK(nextEntity() == ids[6])
+	CHECK(nextEntity() == nil)
+	CHECK(query:archetypes() == archetypes)
+	CHECK(#archetypes == 3)
+
+	for i, archetype in archetypes do
+		CHECK(archetype.entities[1] == ids[2 * i])
+		CHECK(query:has(ids[2 * i]))
+	end
+
+	-- A second cleanup must use the updated indices.
+	world:delete(ids[4])
+	world:cleanup()
+	CHECK(#archetypes == 2)
+	CHECK(archetypes[2].entities[1] == ids[6])
+end)
+
+TEST("cleanup empties and repopulates overlapping cached queries", function()
+	local world = jecs.world()
+	local a, b = world:entity(), world:entity()
+	local all = world:query(a):cached()
+	local both = world:query(a):with(b):cached()
+	for _ = 1, 2 do
+		local id = world:entity()
+		world:add(id, a)
+		world:add(id, b)
+		CHECK(all:has(id) and both:has(id))
+		world:delete(id)
+		world:cleanup()
+		CHECK(#all:archetypes() == 0)
+		CHECK(#both:archetypes() == 0)
+	end
+end)
+
 TEST("wildcard query", function()
 	do CASE "#1"
 		local world = jecs.world()

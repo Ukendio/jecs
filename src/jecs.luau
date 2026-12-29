@@ -154,8 +154,10 @@ type query = {
 	df_union_without: { i53 }?,
 }
 
+type CleanupBatch = { [(number) -> ()]: number }
+
 export type observer = {
-	callback: (archetype: archetype) -> (),
+	callback: (archetype: archetype, batch: CleanupBatch?) -> (),
 	query: query,
 }
 
@@ -1763,8 +1765,7 @@ local function archetype_delete(world: world, archetype: archetype, row: number)
 	end
 end
 
-
-local function archetype_destroy(world: world, archetype: archetype)
+local function archetype_destroy(world: world, archetype: archetype, batch: CleanupBatch?)
 	if archetype == world.ROOT_ARCHETYPE then
 		return
 	end
@@ -1832,7 +1833,7 @@ local function archetype_destroy(world: world, archetype: archetype)
 		end
 		for _, observer in observer_list do
 			if query_match(observer.query, archetype) then
-				observer.callback(archetype::any)
+				observer.callback(archetype :: any, batch)
 			end
 		end
 	end
@@ -5585,9 +5586,37 @@ local function query_cached(query: query)
 		archetypes_map[archetype.id] = n
 	end
 
-	local function on_delete_callback(archetype)
+	-- Compact each affected cache once during cleanup. Preserve the
+	-- array identity for :archetypes() and the order of unvisited archetypes.
+	local function compact(firstRemoved: number)
+		local write = firstRemoved
+		local cursor = last_archetype_u
+		local last = #archetypes
+		for read = firstRemoved, last do
+			local ar = archetypes[read]
+			if archetypes_map[ar.id] then
+				archetypes[write] = ar
+				archetypes_map[ar.id] = write
+				write += 1
+			elseif read <= cursor then
+				last_archetype_u -= 1
+			end
+		end
+		for i = write, last do
+			archetypes[i] = nil
+		end
+	end
+
+	local function on_delete_callback(archetype, batch: CleanupBatch?)
 		local i = archetypes_map[archetype.id]
 		archetypes_map[archetype.id] = nil
+		if batch then
+			local firstRemoved = batch[compact]
+			if not firstRemoved or i < firstRemoved then
+				batch[compact] = i
+			end
+			return
+		end
 		table.remove(archetypes, i)
 		for j = i, #archetypes do
 			archetypes_map[archetypes[j].id] = j
@@ -7800,10 +7829,14 @@ local function world_new(DEBUG: boolean?)
 	end
 
 	local function world_cleanup(world: world)
+		local batch: CleanupBatch = {}
 		for _, archetype in archetypes do
 			if #archetype.entities == 0 then
-				archetype_destroy(world, archetype)
+				archetype_destroy(world, archetype, batch)
 			end
+		end
+		for compact, firstRemoved in batch do
+			compact(firstRemoved)
 		end
 
 		for _, idr in component_index do
