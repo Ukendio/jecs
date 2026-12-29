@@ -5588,7 +5588,20 @@ local function query_cached(query: query)
 
 	-- Compact each affected cache once during cleanup. Preserve the
 	-- array identity for :archetypes() and the order of unvisited archetypes.
+	-- A negative index denotes a single removal. A second removal switches
+	-- the batch to the earliest positive index for stable compaction.
 	local function compact(firstRemoved: number)
+		if firstRemoved < 0 then
+			local i = -firstRemoved
+			table.remove(archetypes, i)
+			for j = i, #archetypes do
+				archetypes_map[archetypes[j].id] = j
+			end
+			if i <= last_archetype_u then
+				last_archetype_u -= 1
+			end
+			return
+		end
 		local write = firstRemoved
 		local cursor = last_archetype_u
 		local last = #archetypes
@@ -5612,18 +5625,16 @@ local function query_cached(query: query)
 		archetypes_map[archetype.id] = nil
 		if batch then
 			local firstRemoved = batch[compact]
-			if not firstRemoved or i < firstRemoved then
+			if not firstRemoved then
+				batch[compact] = -i
+			elseif firstRemoved < 0 then
+				batch[compact] = math.min(-firstRemoved, i)
+			elseif i < firstRemoved then
 				batch[compact] = i
 			end
 			return
 		end
-		table.remove(archetypes, i)
-		for j = i, #archetypes do
-			archetypes_map[archetypes[j].id] = j
-		end
-		if i <= last_archetype_u then
-			last_archetype_u -= 1
-		end
+		compact(-i)
 	end
 
 	local observer_for_create = { query = query, callback = on_create_callback } :: Observer
